@@ -11,6 +11,9 @@
  * @var array<int,array<string,mixed>> $itens
  * @var array<int,array<string,mixed>> $artes
  * @var array<int,array<string,mixed>> $pautas
+ * @var array{artes:int,pautas:int} $disponiveis
+ * @var string $busca
+ * @var bool $ver_todas
  * @var bool $pode_editar
  * @var string|null $aviso
  * @var string|null $erro
@@ -91,7 +94,15 @@ ob_start();
       <div class="feed-grid-head">
         <div>
           <h2>Grade do Instagram</h2>
-          <p><?= $pode_editar ? 'Arraste para mudar a sequência. Só grava quando você confirmar.' : 'Sequência atual das publicações desta marca.' ?></p>
+          <p>
+            <?php if ($pode_editar): ?>
+              Arraste para mudar a sequência
+              <span class="feed-touch-hint">— ou use ↑ ↓ em cada item (funciona no celular)</span>.
+              Só grava quando você confirmar.
+            <?php else: ?>
+              Sequência atual das publicações desta marca.
+            <?php endif; ?>
+          </p>
         </div>
         <span class="feed-count"><?= count($itens) ?> item(ns)</span>
       </div>
@@ -140,9 +151,44 @@ ob_start();
               </form>
             <?php endif; ?>
 
+            <?php if ($pode_editar): ?>
+              <?php $urlMover = $config->url('/feed/' . (int) $selecionado['id'] . '/move/' . (int) $item['feed_id']); ?>
+              <div class="tile-move" role="group" aria-label="Mover <?= e((string) $item['title']) ?> na grade">
+                <form method="post" action="<?= e($urlMover) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                  <input type="hidden" name="direction" value="up">
+                  <button type="submit" title="Subir uma posição" aria-label="Subir <?= e((string) $item['title']) ?>"
+                          <?= $indice === 0 ? 'disabled' : '' ?>>↑</button>
+                </form>
+                <form method="post" action="<?= e($urlMover) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                  <input type="hidden" name="direction" value="down">
+                  <button type="submit" title="Descer uma posição" aria-label="Descer <?= e((string) $item['title']) ?>"
+                          <?= $indice === count($itens) - 1 ? 'disabled' : '' ?>>↓</button>
+                </form>
+                <form method="post" action="<?= e($urlMover) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                  <input type="hidden" name="direction" value="first">
+                  <button type="submit" title="Mover para o começo" aria-label="Mover <?= e((string) $item['title']) ?> para o começo"
+                          <?= $indice === 0 ? 'disabled' : '' ?>>⇤</button>
+                </form>
+                <form method="post" action="<?= e($urlMover) ?>">
+                  <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                  <input type="hidden" name="direction" value="last">
+                  <button type="submit" title="Mover para o fim" aria-label="Mover <?= e((string) $item['title']) ?> para o fim"
+                          <?= $indice === count($itens) - 1 ? 'disabled' : '' ?>>⇥</button>
+                </form>
+              </div>
+            <?php endif; ?>
+
             <div class="tile-meta">
-              <span><?= e((string) $item['network']) ?><?= !empty($item['publish_date']) ? ' · ' . e((string) $item['publish_date']) : '' ?></span>
-              <i class="<?= $item['is_exported'] ? 'exported' : 'draft' ?>"></i>
+              <span>
+                <?= e((string) $item['network']) ?>
+                <?php if (!empty($item['publish_date'])): ?>
+                  · <?= e(date('d/m', (int) strtotime((string) $item['publish_date']))) ?>
+                <?php endif; ?>
+              </span>
+              <i class="<?= $item['is_exported'] ? 'exported' : 'draft' ?>" aria-hidden="true"></i>
             </div>
           </article>
         <?php endforeach; ?>
@@ -167,18 +213,61 @@ ob_start();
         agendado ou publicado automaticamente.</p>
     </section>
 
-    <aside class="feed-sources">
+    <aside class="feed-sources" id="fontes">
+      <?php
+        // Busca e "ver todas": a lista mostra 12 por vez, então precisa haver
+        // como chegar ao resto sem rolar uma lista infinita.
+        $haMais = $disponiveis['artes'] > count($artes) || $disponiveis['pautas'] > count($pautas);
+        $urlFontes = static fn (array $extra): string => '?' . http_build_query(array_merge(
+            ['client_id' => (int) $selecionado['id']],
+            $extra
+        )) . '#fontes';
+      ?>
+      <div class="source-tools panel">
+        <form method="get" action="<?= e($config->url('/feed')) ?>" class="source-search" role="search">
+          <input type="hidden" name="client_id" value="<?= (int) $selecionado['id'] ?>">
+          <label for="feedBusca">Procurar nas fontes</label>
+          <div class="source-search-row">
+            <input type="search" id="feedBusca" name="busca" value="<?= e($busca) ?>"
+                   placeholder="assunto ou pauta" maxlength="80">
+            <button type="submit" class="button">Buscar</button>
+          </div>
+          <?php if ($busca !== ''): ?>
+            <p class="source-search-info">Resultados para “<?= e($busca) ?>”.
+              <a href="<?= e($urlFontes([])) ?>">Limpar busca</a></p>
+          <?php elseif ($ver_todas): ?>
+            <p class="source-search-info">Mostrando todas.
+              <a href="<?= e($urlFontes([])) ?>">Voltar às 12 mais próximas</a></p>
+          <?php elseif ($haMais): ?>
+            <p class="source-search-info">
+              <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?> itens fora da grade.
+              <a href="<?= e($urlFontes(['fontes' => 'todas'])) ?>">Ver todas</a>
+            </p>
+          <?php endif; ?>
+        </form>
+      </div>
+
       <section class="panel source-panel">
         <div class="source-head">
           <div>
             <span class="source-icon art">✦</span>
-            <div><h3>Artes do estúdio</h3><p>Criações desta marca fora da grade.</p></div>
+            <div><h3>Artes do estúdio</h3><p>Criações desta marca fora da grade<?= $disponiveis['artes'] > count($artes) ? ' (mostrando ' . count($artes) . ' de ' . (int) $disponiveis['artes'] . ')' : '' ?>.</p></div>
           </div>
           <a href="<?= e($config->url('/studio')) ?>">Estúdio →</a>
         </div>
         <?php foreach ($artes as $arte): ?>
           <div class="source-row">
-            <span class="source-thumb"><?= e(mb_substr((string) $arte['subject'], 0, 1)) ?></span>
+            <?php
+              // Miniatura de verdade quando o estúdio já tem o arquivo; a
+              // inicial do assunto só como último recurso.
+              $miniatura = (string) ($arte['export_path'] ?: ($arte['image_path'] ?? ''));
+            ?>
+            <?php if ($miniatura !== ''): ?>
+              <img class="source-thumb is-image" src="<?= e($config->url('/studio/files?file=' . rawurlencode($miniatura))) ?>"
+                   alt="" width="32" height="36" loading="lazy">
+            <?php else: ?>
+              <span class="source-thumb" aria-hidden="true"><?= e(mb_substr((string) $arte['subject'], 0, 1)) ?></span>
+            <?php endif; ?>
             <div class="source-info">
               <b><?= e((string) $arte['subject']) ?></b>
               <small><?= e(\Smia\Studio\Layout::rotulo((string) $arte['format_key'])) ?> · <?= (int) $arte['exported'] === 1 ? 'exportada' : 'rascunho' ?></small>
@@ -192,7 +281,7 @@ ob_start();
           </div>
         <?php endforeach; ?>
         <?php if ($artes === []): ?>
-          <div class="source-empty">Nenhuma arte fora da grade. <a href="<?= e($config->url('/studio')) ?>">Criar arte</a></div>
+          <div class="source-empty"><?= $busca !== '' ? 'Nenhuma arte encontrada para “' . e($busca) . '”.' : 'Nenhuma arte fora da grade.' ?> <a href="<?= e($config->url('/studio')) ?>">Criar arte</a></div>
         <?php endif; ?>
       </section>
 
@@ -200,7 +289,7 @@ ob_start();
         <div class="source-head">
           <div>
             <span class="source-icon idea">▦</span>
-            <div><h3>Pautas planejadas</h3><p>Posts ainda sem arte final.</p></div>
+            <div><h3>Pautas planejadas</h3><p>Posts ainda sem arte final<?= $disponiveis['pautas'] > count($pautas) ? ' (mostrando ' . count($pautas) . ' de ' . (int) $disponiveis['pautas'] . ')' : '' ?>.</p></div>
           </div>
           <a href="<?= e($config->url('/planner')) ?>">Planejamento →</a>
         </div>
@@ -220,7 +309,7 @@ ob_start();
           </div>
         <?php endforeach; ?>
         <?php if ($pautas === []): ?>
-          <div class="source-empty">Nenhuma pauta fora da grade. <a href="<?= e($config->url('/planner')) ?>">Planejar posts</a></div>
+          <div class="source-empty"><?= $busca !== '' ? 'Nenhuma pauta encontrada para “' . e($busca) . '”.' : 'Nenhuma pauta fora da grade.' ?> <a href="<?= e($config->url('/planner')) ?>">Planejar posts</a></div>
         <?php endif; ?>
       </section>
     </aside>

@@ -15,7 +15,7 @@ Port do produto para **PHP 8.0+ puro**, pensado para hospedagem compartilhada
 
 ## Baixar o pacote pronto
 
-**Última versão: [`php-v1.25`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.25)** — todos os módulos,
+**Última versão: [`php-v1.26`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26)** — todos os módulos,
 incluindo Meta (conexões e publicação real) e IA com os modelos atuais da OpenAI.
 
 > **O pacote não está anexado como asset das releases** (o upload de binário
@@ -27,6 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
+| **v1.26** | **Feed 2.0**: a grade era montada **só arrastando**, e arrastar do HTML5 não existe no celular — agora cada item tem **↑ ↓ ⇤ ⇥** (mover um passo, para o começo ou para o fim) que gravam na hora; as **fontes** (artes e pautas fora da grade) pararam de despejar tudo, com **busca**, **12 por vez**, **"mostrando X de Y"** e **"ver todas"**; **miniatura de verdade** das artes; e a tela inteira ganhou **fonte legível** (era 7–9 px) e **par no modo escuro** | [php-v1.26](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26) | [`SOCIALMEDIA-IA-php-v1.26.zip`](downloads/SOCIALMEDIA-IA-php-v1.26.zip) |
 | **v1.25** | **Visão geral 2.0**: o dashboard deixou de ser a ficha técnica da instalação e passou a mostrar o **trabalho** — posts à frente, revisões com o cliente (e as paradas há mais de 3 dias), fila da agenda com vencidos e rascunhos — com bloco **"Pede atenção agora"**, as próximas publicações, a fila e os atalhos com número | [php-v1.25](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.25) | [`SOCIALMEDIA-IA-php-v1.25.zip`](downloads/SOCIALMEDIA-IA-php-v1.25.zip) |
 | **v1.24** | **Agenda 2.0**: a agenda existia pronta e **sem link nenhum no produto** — agora tem item no menu, **abas** (Tudo · Na fila · Histórico) com contagem, **filtro de cliente que vale para a fila**, **fila agrupada por dia** ("Hoje", "Amanhã") e aviso de **horários vencidos** esperando decisão | [php-v1.24](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.24) | [`SOCIALMEDIA-IA-php-v1.24.zip`](downloads/SOCIALMEDIA-IA-php-v1.24.zip) |
 | **v1.23** | **Estúdio 3.0**: galeria com **busca** (título, cliente e legenda), **abas de status com contagem**, **ordenação** e **paginação**; **ações em lote** (publicada, rascunho, excluir) e **rascunho do editor na sessão** — o texto digitado não se perde mais ao sair. E as **hashtags/assinatura da agência** finalmente entram na legenda | [php-v1.23](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.23) | [`SOCIALMEDIA-IA-php-v1.23.zip`](downloads/SOCIALMEDIA-IA-php-v1.23.zip) |
@@ -83,6 +84,25 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 
 ### Descrição de cada módulo
 
+- **v1.26 — O Feed passou a funcionar no celular.**
+  A grade do Instagram é a tela do produto em que o cliente reconhece o
+  resultado, e ela tinha um problema de fundo: **a única forma de mudar a
+  ordem era arrastar** — e arrastar do HTML5 não funciona em tela de toque.
+  No celular, a grade ficava na ordem em que nasceu. Agora:
+  **↑ ↓ em cada item**, mais **⇤ ⇥** para mandar ao começo ou ao fim, gravando
+  na hora (sem barra de "salvar" fora da tela); a dica de arrastar **só aparece
+  para quem usa mouse**, e o arrastar continua funcionando;
+  **as fontes pararam de despejar tudo**: 12 itens por painel, com **busca**
+  por assunto/pauta que procura **em todas** (não só nas 12) e um link
+  **"ver todas"** — antes uma marca com seis meses de planejamento via uma
+  rolagem infinita e a pauta 40 era inalcançável na prática;
+  **miniatura de verdade** das artes do estúdio em vez da inicial do assunto;
+  **legibilidade**: o painel de fontes estava em **7–9 px**, agora é **11–12 px**
+  em tudo que é texto de leitura (o selo do card segue menor, de propósito);
+  **modo escuro** com par de contraste conferido para os painéis, a busca, os
+  botões de mover e o modal.
+  O que a tela **não** faz continua dito no rodapé: a grade é prévia interna,
+  nada ali agenda ou publica.
 - **v1.25 — A visão geral passou a mostrar o trabalho.**
   A primeira tela depois do login mostrava a ficha da instância: versão do PHP,
   data de instalação, quantos módulos estavam prontos. Numa agência com seis

@@ -155,10 +155,21 @@ final class FeedRepository
     }
 
     /** Artes desta marca que ainda não estão na grade. */
-    public function artesDisponiveis(int $clientId, int $companyId): array
+    public function artesDisponiveis(int $clientId, int $companyId, ?int $limite = null, string $busca = ''): array
     {
+        $filtro = '';
+        $parametros = [$companyId, $clientId];
+        if ($busca !== '') {
+            $filtro = ' AND cp.subject LIKE ?';
+            $parametros[] = '%' . $busca . '%';
+        }
+        if ($limite !== null && $limite > 0) {
+            $parametros[] = $limite;
+        }
+
         return $this->db->all(
             'SELECT cp.id, cp.subject, cp.format_key, cp.status, cp.created_at,
+                    cp.image_path, cp.export_path,
                     (cp.export_path IS NOT NULL) AS exported
              FROM creative_posts cp
              WHERE cp.company_id = ? AND cp.client_id = ?
@@ -166,15 +177,60 @@ final class FeedRepository
                    SELECT 1 FROM feed_items fi
                    WHERE fi.company_id = cp.company_id AND fi.client_id = cp.client_id
                      AND fi.creative_id = cp.id
-               )
-             ORDER BY cp.created_at DESC, cp.id DESC',
-            [$companyId, $clientId]
+               )' . $filtro . '
+             ORDER BY cp.created_at DESC, cp.id DESC'
+             . ($limite !== null && $limite > 0 ? ' LIMIT ?' : ''),
+            $parametros
         );
     }
 
-    /** Pautas desta marca que ainda não estão na grade. */
-    public function postsDisponiveis(int $clientId, int $companyId): array
+    /** Quantas artes e pautas desta marca ainda estão fora da grade. */
+    public function contarDisponiveis(int $clientId, int $companyId): array
     {
+        return [
+            'artes' => (int) ($this->db->scalar(
+                'SELECT COUNT(*) FROM creative_posts cp
+                 WHERE cp.company_id = ? AND cp.client_id = ?
+                   AND NOT EXISTS (
+                       SELECT 1 FROM feed_items fi
+                       WHERE fi.company_id = cp.company_id AND fi.client_id = cp.client_id
+                         AND fi.creative_id = cp.id
+                   )',
+                [$companyId, $clientId]
+            ) ?? 0),
+            'pautas' => (int) ($this->db->scalar(
+                'SELECT COUNT(*) FROM posts p
+                 WHERE p.company_id = ? AND p.client_id = ?
+                   AND NOT EXISTS (
+                       SELECT 1 FROM feed_items fi
+                       WHERE fi.company_id = p.company_id AND fi.client_id = p.client_id
+                         AND fi.planned_post_id = p.id
+                   )',
+                [$companyId, $clientId]
+            ) ?? 0),
+        ];
+    }
+
+    /**
+     * Pautas desta marca que ainda não estão na grade.
+     *
+     * O limite existe porque o painel desenhava todas as pautas de uma vez:
+     * com seis meses de planejamento, a lista virava rolagem infinita e o
+     * botão "adicionar" da 40ª pauta era invisível na prática.
+     */
+    public function postsDisponiveis(int $clientId, int $companyId, ?int $limite = null, string $busca = ''): array
+    {
+        $filtro = '';
+        $parametros = [$companyId, $clientId];
+        if ($busca !== '') {
+            $filtro = ' AND (p.theme LIKE ? OR p.caption LIKE ?)';
+            $parametros[] = '%' . $busca . '%';
+            $parametros[] = '%' . $busca . '%';
+        }
+        if ($limite !== null && $limite > 0) {
+            $parametros[] = $limite;
+        }
+
         return $this->db->all(
             'SELECT p.id, p.theme, p.publication_date, p.network, p.content_type, cc.title AS plan_title
              FROM posts p
@@ -184,9 +240,10 @@ final class FeedRepository
                    SELECT 1 FROM feed_items fi
                    WHERE fi.company_id = p.company_id AND fi.client_id = p.client_id
                      AND fi.planned_post_id = p.id
-               )
-             ORDER BY p.publication_date, p.position, p.id',
-            [$companyId, $clientId]
+               )' . $filtro . '
+             ORDER BY p.publication_date, p.position, p.id'
+             . ($limite !== null && $limite > 0 ? ' LIMIT ?' : ''),
+            $parametros
         );
     }
 

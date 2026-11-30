@@ -52,6 +52,9 @@ final class FeedController
                 'itens' => [],
                 'artes' => [],
                 'pautas' => [],
+                'disponiveis' => ['artes' => 0, 'pautas' => 0],
+                'busca' => '',
+                'ver_todas' => false,
                 'pode_editar' => $this->podeEditar($usuario),
                 'aviso' => null,
                 'erro' => null,
@@ -70,13 +73,26 @@ final class FeedController
         $selecionado ??= $clientes[0];
         $clientId = (int) $selecionado['id'];
 
+        // Busca e "ver todas" nas fontes: com o limite de 12, a pauta 13
+        // ficaria inalcançável. A busca procura em todas (não só nas 12) e o
+        // link "ver todas" levanta o limite.
+        $busca = trim((string) ($req->input('busca') ?? ''));
+        $busca = mb_substr($busca, 0, 80);
+        $verTodas = (string) ($req->input('fontes') ?? '') === 'todas';
+        $limite = ($verTodas || $busca !== '') ? null : 12;
+
         return $this->render('feed/index', $req, [
             'clientes' => $clientes,
             'selecionado' => $selecionado,
             'marca' => $this->repo->marca($clientId),
             'itens' => $this->repo->itens($clientId, $empresa),
-            'artes' => $this->repo->artesDisponiveis($clientId, $empresa),
-            'pautas' => $this->repo->postsDisponiveis($clientId, $empresa),
+            // Limite de 12 por painel: a lista mostra o que está perto de
+            // entrar, e o cabeçalho diz quantos ficaram de fora.
+            'artes' => $this->repo->artesDisponiveis($clientId, $empresa, $limite, $busca),
+            'pautas' => $this->repo->postsDisponiveis($clientId, $empresa, $limite, $busca),
+            'disponiveis' => $this->repo->contarDisponiveis($clientId, $empresa),
+            'busca' => $busca,
+            'ver_todas' => $verTodas,
             'pode_editar' => $this->podeEditar($usuario),
             'aviso' => $this->avisoDeQuery($req),
             'erro' => $req->input('erro'),
@@ -182,6 +198,70 @@ final class FeedController
         $this->repo->auditoria($empresa, (int) $usuario['id'], 'feed.reordered', 'client:' . $clientId . ' itens:' . count($ordem));
 
         return Response::json(['status' => 'ok', 'message' => 'Ordem do feed salva.']);
+    }
+
+    /**
+     * Move um item uma posição (ou para o começo/fim).
+     *
+     * Existe porque a reordenação era só arrastar: o arrastar do HTML5 não
+     * funciona em tela de toque, então no celular — onde a grade é olhada de
+     * verdade — não havia como mudar a ordem. Os botões ↑ ↓ chamam esta rota
+     * e gravam na hora, um passo por vez (nada de estado "não salvo" no
+     * celular, onde a barra de salvar fica fora da tela).
+     */
+    public function move(Request $req, array $params): Response
+    {
+        $usuario = $this->precisaLogin();
+        if ($usuario instanceof Response) {
+            return $usuario;
+        }
+        if (!$this->podeEditar($usuario)) {
+            return $this->semPermissao($req);
+        }
+        $empresa = (int) $usuario['company_id'];
+        $clientId = (int) ($params['client_id'] ?? 0);
+        if (!$this->session->csrfValid($req->input('csrf_token'))) {
+            return $this->voltarErro($clientId, 'Sessão expirada. Recarregue a página e tente novamente.');
+        }
+        if ($this->repo->cliente($clientId, $empresa) === null) {
+            return $this->naoEncontrado($req);
+        }
+
+        $sentido = (string) ($req->input('direction') ?? '');
+        if (!in_array($sentido, ['up', 'down', 'first', 'last'], true)) {
+            return $this->voltarErro($clientId, 'Escolha para onde mover o item.');
+        }
+        $atual = array_map(
+            static fn (array $item): int => (int) $item['feed_id'],
+            $this->repo->itens($clientId, $empresa)
+        );
+        $indice = array_search((int) ($params['id'] ?? 0), $atual, true);
+        if ($indice === false) {
+            return $this->voltarErro($clientId, 'Esse item não está mais na prévia.');
+        }
+
+        $alvo = match ($sentido) {
+            'up' => max(0, $indice - 1),
+            'down' => min(count($atual) - 1, $indice + 1),
+            'first' => 0,
+            default => count($atual) - 1,
+        };
+        if ($alvo === $indice) {
+            // Já está no topo/fim: não é erro, só não há o que gravar.
+            return Response::redirect($this->config->url('/feed?client_id=' . $clientId . '#grade'));
+        }
+        $movido = $atual;
+        array_splice($movido, $indice, 1);
+        array_splice($movido, $alvo, 0, [$atual[$indice]]);
+
+        try {
+            $this->repo->reordenar($clientId, $empresa, $movido);
+        } catch (FeedConflict $erro) {
+            return $this->voltarErro($clientId, $erro->getMessage());
+        }
+        $this->repo->auditoria($empresa, (int) $usuario['id'], 'feed.moved', 'client:' . $clientId . ' item:' . (int) $params['id'] . ' ' . $sentido);
+
+        return Response::redirect($this->config->url('/feed?client_id=' . $clientId . '&ok=order#grade'));
     }
 
     // ------------------------------------------------------------------

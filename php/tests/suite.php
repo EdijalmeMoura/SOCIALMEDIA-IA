@@ -2718,7 +2718,8 @@ $moduloFeed = array_values(array_filter($modulosFeed, static fn (array $m): bool
 check('módulo feed marcado como pronto', ($moduloFeed['ready'] ?? false) === true);
 check('módulo relatórios marcado como pronto', (array_values(array_filter($modulosFeed, static fn (array $m): bool => $m['slug'] === 'reports'))[0]['ready'] ?? false) === true);
 $rotasFeed = array_values(array_filter($app->router->patterns(), static fn (string $r): bool => str_contains($r, '/feed')));
-check('rotas do feed registradas (' . count($rotasFeed) . ')', count($rotasFeed) === 5);
+check('rotas do feed registradas (' . count($rotasFeed) . ')', count($rotasFeed) === 6);
+check('rota de mover item no feed existe', in_array('POST /feed/{client_id}/move/{id}', $rotasFeed, true));
 check('views do feed compilam', is_file(__DIR__ . '/../app/views/feed/index.php'));
 
 echo "\n[59] Feed: migração aditiva mantém a grade da v1.4\n";
@@ -5291,6 +5292,164 @@ $cssPainel = (string) file_get_contents(__DIR__ . '/../public/assets/app.css');
 check('CSS do bloco de atenção tem par no escuro', str_contains($cssPainel, 'html[data-theme="escuro"] .attention-item'));
 check('CSS dos atalhos tem par no escuro', str_contains($cssPainel, 'html[data-theme="escuro"] .shortcut'));
 check('CSS da ficha da instância tem par no escuro', str_contains($cssPainel, 'html[data-theme="escuro"] .instance-grid dt'));
+
+echo "\n[93] Feed v1.26: mover sem arrastar, limite nas fontes e leitura\n";
+$logar($app, $idUsuario);
+
+// --- a grade volta a ter dois itens ---------------------------------
+$app->db->run('DELETE FROM feed_items WHERE company_id = ?', [$empresaTeste]);
+$logar($app, $idUsuario);
+$csrf = $app->session->csrfToken();
+$r1 = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/add/creative/' . $arteId, ['csrf_token' => $csrf]));
+$r2 = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/add/post/' . (int) $postFeed['id'], ['csrf_token' => $csrf]));
+$itensGrade = $app->db->all('SELECT id FROM feed_items WHERE company_id = ? ORDER BY position', [$empresaTeste]);
+assertSame('grade do teste tem dois itens', 2, count($itensGrade));
+$primeiro = (int) $itensGrade[0]['id'];
+$segundo = (int) $itensGrade[1]['id'];
+
+// --- mover um passo grava na hora -----------------------------------
+$logar($app, $idUsuario);
+$moverBaixo = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $primeiro, ['csrf_token' => $csrf, 'direction' => 'down']));
+assertSame('mover para baixo redireciona', 302, $moverBaixo->status);
+check('volta para a grade com aviso', str_contains((string) $moverBaixo->header('Location'), '#grade')
+    && str_contains((string) $moverBaixo->header('Location'), 'ok=order'));
+assertSame('primeiro item desceu', 2, (int) $app->db->scalar('SELECT position FROM feed_items WHERE id = ?', [$primeiro]));
+assertSame('segundo item subiu', 1, (int) $app->db->scalar('SELECT position FROM feed_items WHERE id = ?', [$segundo]));
+assertSame('auditoria do movimento', 'feed.moved', $app->db->scalar("SELECT action FROM audit_log WHERE action = 'feed.moved'"));
+
+$logar($app, $idUsuario);
+$app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $segundo, ['csrf_token' => $csrf, 'direction' => 'first']));
+assertSame('mover para o começo', 1, (int) $app->db->scalar('SELECT position FROM feed_items WHERE id = ?', [$segundo]));
+$logar($app, $idUsuario);
+$app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $segundo, ['csrf_token' => $csrf, 'direction' => 'last']));
+assertSame('mover para o fim', 2, (int) $app->db->scalar('SELECT position FROM feed_items WHERE id = ?', [$segundo]));
+
+// --- já no topo: não é erro, só não mexe ----------------------------
+$logar($app, $idUsuario);
+$noTopo = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $primeiro, ['csrf_token' => $csrf, 'direction' => 'up']));
+assertSame('subir o primeiro não é erro', 302, $noTopo->status);
+check('subir o primeiro não inventa mensagem de erro', !str_contains((string) $noTopo->header('Location'), 'erro='));
+assertSame('posição intacta', 1, (int) $app->db->scalar('SELECT position FROM feed_items WHERE id = ?', [$primeiro]));
+
+// --- entradas inválidas --------------------------------------------
+$logar($app, $idUsuario);
+$semTokenMove = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $primeiro, ['csrf_token' => 'x', 'direction' => 'down']));
+check('mover sem CSRF volta com erro', str_contains(rawurldecode((string) $semTokenMove->header('Location')), 'Sessão expirada'));
+$logar($app, $idUsuario);
+$sentidoErrado = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/' . $primeiro, ['csrf_token' => $csrf, 'direction' => 'sideways']));
+check('sentido desconhecido é recusado', str_contains(rawurldecode((string) $sentidoErrado->header('Location')), 'Escolha para onde mover'));
+$logar($app, $idUsuario);
+$itemFantasma = $app->handle(requisicao('POST', '/feed/' . $clientePlano . '/move/99999', ['csrf_token' => $csrf, 'direction' => 'up']));
+check('item fora da grade é recusado', str_contains(rawurldecode((string) $itemFantasma->header('Location')), 'não está mais na prévia'));
+$logar($app, $idUsuario);
+$marcaAlheia = (int) $app->db->scalar("SELECT id FROM clients WHERE company_id = 2 ORDER BY id LIMIT 1");
+if ($marcaAlheia > 0) {
+    assertSame('mover em marca de outra agência responde 404', 404,
+        $app->handle(requisicao('POST', '/feed/' . $marcaAlheia . '/move/' . $primeiro, ['csrf_token' => $csrf, 'direction' => 'up']))->status);
+}
+
+// --- a tela oferece os botões e a dica de toque ---------------------
+$logar($app, $idUsuario);
+$telaMover = $app->handle(requisicao('GET', '/feed'));
+check('tile tem grupo de mover', str_contains($telaMover->body, 'class="tile-move"')
+    && str_contains($telaMover->body, 'value="up"') && str_contains($telaMover->body, 'value="down"'));
+check('mover também vai para começo e fim', str_contains($telaMover->body, 'value="first"')
+    && str_contains($telaMover->body, 'value="last"'));
+check('botão de mover aponta para a rota nova', str_contains($telaMover->body, '/feed/' . $clientePlano . '/move/'));
+check('a tela diz que funciona no celular', str_contains($telaMover->body, 'feed-touch-hint')
+    && str_contains($telaMover->body, 'funciona no celular'));
+check('o primeiro item vem com subir desabilitado',
+    (bool) preg_match('/value="up">\s*<button[^>]*disabled/s', $telaMover->body));
+
+// --- limite e contagem nas fontes ----------------------------------
+$logar($app, $idUsuario);
+$calendarioGrande = (int) $app->db->scalar('SELECT id FROM content_calendar WHERE company_id = 1 ORDER BY id LIMIT 1');
+for ($i = 1; $i <= 15; $i++) {
+    $app->db->run(
+        "INSERT INTO posts (company_id, client_id, calendar_id, publication_date, network, theme,
+            strategic_objective, content_type, main_text, caption, visual_brief, image_suggestion)
+         VALUES (1, ?, ?, ?, 'Instagram', ?, 'objetivo', 'feed', 'texto', 'legenda', 'brief', 'sugestao')",
+        [$clientePlano, $calendarioGrande, gmdate('Y-m-d', time() + 86400 * $i), 'Pauta de volume ' . $i]
+    );
+}
+$repoFeed = new \Smia\Feed\FeedRepository($app->db);
+$contagemFeed = $repoFeed->contarDisponiveis($clientePlano, 1);
+check('contagem separa artes e pautas', array_keys($contagemFeed) === ['artes', 'pautas'] && $contagemFeed['pautas'] >= 15);
+check('contagem bate com a lista sem limite', $contagemFeed['pautas'] === count($repoFeed->postsDisponiveis($clientePlano, 1)));
+$limitadas = $repoFeed->postsDisponiveis($clientePlano, 1, 12);
+assertSame('lista limitada devolve no máximo 12', 12, count($limitadas));
+check('lista limitada é o começo da lista completa',
+    array_column($limitadas, 'id') === array_slice(array_column($repoFeed->postsDisponiveis($clientePlano, 1), 'id'), 0, 12));
+$telaVolume = $app->handle(requisicao('GET', '/feed'));
+check('a tela diz quantas pautas ficaram de fora', str_contains($telaVolume->body, 'mostrando 12 de '
+    . $contagemFeed['pautas']));
+check('a tela não despeja todas as pautas', substr_count($telaVolume->body, '/add/post/') === 12);
+check('a tela oferece ver todas quando corta a lista', str_contains($telaVolume->body, 'Ver todas')
+    && str_contains($telaVolume->body, 'fontes=todas'));
+check('a busca aparece nas fontes', str_contains($telaVolume->body, 'source-search')
+    && str_contains($telaVolume->body, 'Procurar nas fontes'));
+
+// --- ver todas levanta o limite ------------------------------------
+$logar($app, $idUsuario);
+$telaTodas = $app->handle(requisicao('GET', '/feed', [], ['client_id' => $clientePlano, 'fontes' => 'todas']));
+assertSame('ver todas responde 200', 200, $telaTodas->status);
+check('ver todas lista a pauta que estava cortada', str_contains($telaTodas->body, 'Pauta de volume 15'));
+preg_match_all('~/feed/' . $clientePlano . '/add/post/(\d+)~', $telaTodas->body, $idsTodas);
+$idsTodas = array_values(array_unique($idsTodas[1] ?? []));
+check('ver todas lista todas as pautas fora da grade (' . count($idsTodas) . ' ids)',
+    count($idsTodas) === $contagemFeed['pautas']);
+
+// --- busca acha o que está fora do limite ---------------------------
+$logar($app, $idUsuario);
+$telaBusca = $app->handle(requisicao('GET', '/feed', [], ['client_id' => $clientePlano, 'busca' => 'volume 15']));
+check('busca encontra pauta fora dos 12', str_contains($telaBusca->body, 'Pauta de volume 15'));
+check('busca diz o que procurou', str_contains($telaBusca->body, 'Resultados para')
+    && str_contains($telaBusca->body, 'Limpar busca'));
+assertSame('a busca filtra a lista', 1, substr_count($telaBusca->body, '/add/post/'));
+$logar($app, $idUsuario);
+$telaSemResultado = $app->handle(requisicao('GET', '/feed', [], ['client_id' => $clientePlano, 'busca' => 'naoexisteisso']));
+check('busca sem resultado explica o vazio', str_contains($telaSemResultado->body, 'Nenhuma pauta encontrada'));
+check('busca sem resultado não quebra a grade', str_contains($telaSemResultado->body, 'data-feed-id'));
+
+// --- busca é da marca, não do banco todo ---------------------------
+$repoBusca = new \Smia\Feed\FeedRepository($app->db);
+check('busca respeita a marca', $repoBusca->postsDisponiveis($clientePlano, 1, null, 'volume 15') !== []
+    && $repoBusca->postsDisponiveis($clientePlano, 1, null, 'billboard alheio') === []);
+
+// --- miniatura real quando o estúdio tem arquivo -------------------
+$app->db->run(
+    "INSERT INTO creative_posts (company_id, client_id, created_by, subject, format_key, canvas_width, canvas_height,
+        content_json, layout_json, background_color, status, export_path)
+     VALUES (?, ?, ?, 'Arte com miniatura', 'square', 1080, 1080, '{}', '{\"elements\":[]}', '#112244', 'exported', 'teste-miniatura.png')",
+    [$empresaTeste, $clientePlano, $idUsuario]
+);
+$arteMiniatura = (int) $app->db->pdo()->lastInsertId();
+$logar($app, $idUsuario);
+$telaMini = $app->handle(requisicao('GET', '/feed'));
+check('arte com arquivo mostra miniatura de verdade', str_contains($telaMini->body, 'source-thumb is-image')
+    && str_contains($telaMini->body, '/studio/files?file=teste-miniatura.png'));
+check('miniatura é imagem com tamanho fixo', str_contains($telaMini->body, 'loading="lazy"')
+    && str_contains($telaMini->body, 'width="32"'));
+$app->db->run('DELETE FROM creative_posts WHERE id = ?', [$arteMiniatura]);
+
+// --- CSS: legibilidade e modo escuro -------------------------------
+$cssFeedNovo = (string) file_get_contents(__DIR__ . '/../public/assets/feed.css');
+$seletorPequeno = static function (string $css, string $seletor): bool {
+    // Procura "seletor{...font-size:Npx" e diz se N é menor que 11.
+    return (bool) preg_match('/' . preg_quote($seletor, '/') . '\{[^}]*font-size:\s*(\d+)px/', $css, $m)
+        && (int) $m[1] < 11;
+};
+foreach (['.source-head h3', '.source-info b', '.source-head p', '.source-info small',
+          '.feed-text-placeholder small', '.feed-text-placeholder em', '.tile-meta',
+          '.feed-grid-head p', '.feed-footnote', '.source-empty'] as $seletorFeed) {
+    check('CSS do feed lê bem em ' . $seletorFeed, !$seletorPequeno($cssFeedNovo, $seletorFeed));
+}
+check('no celular a pauta não esconde a descrição', !str_contains($cssFeedNovo, '.feed-text-placeholder em{display:none}'));
+check('CSS do feed tem par no modo escuro', str_contains($cssFeedNovo, 'prefers-color-scheme:dark')
+    && str_contains($cssFeedNovo, '.source-info b{color:#dfe3ec}')
+    && str_contains($cssFeedNovo, '.tile-move button'));
+check('botões de mover têm alvo de toque no celular', str_contains($cssFeedNovo, '.tile-move button{height:36px'));
+check('dica de toque some com mouse', str_contains($cssFeedNovo, '@media(hover:hover) and (pointer:fine)'));
 
 echo "\n[72] Sintaxe de todos os arquivos PHP\n";
 $arquivosPhp = [];

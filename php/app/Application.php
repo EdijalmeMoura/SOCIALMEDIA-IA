@@ -378,6 +378,9 @@ final class Application
         $this->router->post('/feed/{client_id}/add/post/{id}', $feed->addPost(...));
         $this->router->post('/feed/{client_id}/remove/{id}', $feed->remove(...));
         $this->router->post('/feed/{client_id}/reorder', $feed->reorder(...));
+        // Mover um passo (↑ ↓ / topo / fim): funciona no toque, onde o
+        // arrastar do HTML5 não existe.
+        $this->router->post('/feed/{client_id}/move/{id}', $feed->move(...));
 
         // --- Agenda interna e Meta --------------------------------------
         $this->router->get('/schedule', $agenda->index(...));
