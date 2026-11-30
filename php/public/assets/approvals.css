@@ -182,3 +182,31 @@
   .approval-grid{grid-template-columns:1fr}
   .approval-buttons .button{flex:1 1 100%}
 }
+
+/* ------------------------------------------------------------------ *
+ * v1.27 — busca e limite na lista de envio.
+ *
+ * Antes a tela despejava todas as artes e todas as pautas numa coluna de
+ * rádio, com o botão "Enviar" no fim da rolagem. Agora mostra 8, com busca
+ * que procura em todas, e o aviso de quantas ficaram de fora.
+ * ------------------------------------------------------------------ */
+.approval-send-tools { margin: 0 0 12px; }
+.approval-send-tools .search-row { display: flex; gap: 8px; }
+.approval-send-tools input[type="search"] {
+  flex: 1; min-width: 0; height: 34px; border: 1px solid #e6e8ef; border-radius: 6px;
+  padding: 0 10px; font-size: 13px; color: #293044; background: #fff; outline: 0;
+}
+.approval-send-tools input[type="search"]:focus { border-color: #8794ef; box-shadow: 0 0 0 3px #5369e213; }
+.approval-send-tools .button { height: 34px; }
+.approval-send-info { margin: 8px 0 0; font-size: 11px; color: #77808f; line-height: 1.5; }
+.approval-send-info a { color: #4a58c4; font-weight: 700; }
+.approval-send-info:empty { display: none; }
+@media (max-width: 760px) {
+  .approval-send-tools input[type="search"] { height: 40px; font-size: 15px; }
+  .approval-send-tools .button { height: 40px; }
+}
+html[data-theme="escuro"] .approval-send-tools input[type="search"] {
+  background: #1c2233; border-color: #2f3750; color: #e4e8f5;
+}
+html[data-theme="escuro"] .approval-send-info { color: #a9b1c9; }
+html[data-theme="escuro"] .approval-send-info a { color: #9aa8f0; }

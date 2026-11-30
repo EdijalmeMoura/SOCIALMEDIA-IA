@@ -754,3 +754,46 @@ html[data-theme="escuro"] .shortcut-dot { border-color: #1c2233; background: #ff
 html[data-theme="escuro"] .instance-grid div { border-left-color: #2c3450; }
 html[data-theme="escuro"] .instance-grid dt { color: #9aa3bd; }
 html[data-theme="escuro"] .instance-grid dd { color: #dbe1f5; }
+
+/* ------------------------------------------------------------------ *
+ * v1.27 — barra de filtros das listas (Clientes e Planejamento).
+ *
+ * A busca era só do JS: o resultado sumia ao recarregar ou abrir um link.
+ * Agora a barra é um form GET e o JS filtra por cima enquanto se digita.
+ * Alvos de toque ≥ 34 px e texto ≥ 11 px, como no resto do produto.
+ * ------------------------------------------------------------------ */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.list-toolbar.client-toolbar,
+.list-toolbar.plan-toolbar { height: auto; min-height: 52px; flex-wrap: wrap; gap: 10px; padding: 9px 13px; }
+.client-toolbar .search-box,
+.plan-toolbar .search-box { flex: 1 1 240px; width: auto; min-width: 0; }
+.client-toolbar .search-box input,
+.plan-toolbar .search-box input { font-size: 13px; height: 32px; }
+.toolbar-filter { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; color: #82889a; }
+.toolbar-filter select {
+  height: 32px; border: 1px solid #e6e8ef; border-radius: 6px; background: #fff; color: #3d4459;
+  font-size: 12px; padding: 0 8px; outline: 0;
+}
+.toolbar-filter select:focus { border-color: #8794ef; box-shadow: 0 0 0 3px #5369e213; }
+.toolbar-submit { height: 32px; padding: 0 12px; font-size: 11px; }
+.toolbar-clear { font-size: 11px; color: #4d61d9; font-weight: 700; }
+.toolbar-clear:hover { text-decoration: underline; }
+.toolbar-count { font-size: 11px; color: #6f7686; white-space: nowrap; }
+@media (max-width: 760px) {
+  .client-toolbar .search-box, .plan-toolbar .search-box { flex: 1 1 100%; }
+  .client-toolbar .toolbar-right, .plan-toolbar .toolbar-right { width: 100%; justify-content: space-between; }
+  .toolbar-filter select, .toolbar-submit { height: 38px; }
+  .client-toolbar .search-box input, .plan-toolbar .search-box input { height: 38px; font-size: 15px; }
+}
+html[data-theme="escuro"] .toolbar-filter { color: #a9b1c9; }
+html[data-theme="escuro"] .toolbar-filter select {
+  background: #1c2233; border-color: #2f3750; color: #dbe1f5;
+}
+html[data-theme="escuro"] .toolbar-count { color: #a9b1c9; }
+html[data-theme="escuro"] .toolbar-clear { color: #9aa8f0; }
+html[data-theme="escuro"] .list-toolbar { background: #1c2233; border-color: #2f3750; }
+html[data-theme="escuro"] .search-box input { background: transparent; color: #e4e8f5; }
+html[data-theme="escuro"] .search-box input::placeholder { color: #7d859c; }

@@ -4,6 +4,8 @@
  *
  * @var array<int,array<string,mixed>> $clientes
  * @var array{total:int,ativos:int} $resumo
+ * @var string $busca
+ * @var string $status_filtro
  * @var bool $pode_editar
  * @var bool $pode_excluir
  * @var string $csrf
@@ -15,7 +17,7 @@ ob_start();
 <div class="page-title-row">
   <div>
     <div class="eyebrow muted-eyebrow">SEU PORTFÓLIO</div>
-    <h1>Clientes <span class="title-count"><?= count($clientes) ?></span></h1>
+    <h1>Clientes <span class="title-count"><?= (int) $resumo['total'] ?></span></h1>
     <p class="page-subtitle">Cada marca, com sua identidade e informações sempre à mão.</p>
   </div>
   <?php if ($pode_editar): ?>
@@ -24,16 +26,40 @@ ob_start();
 </div>
 
 <?php if ($resumo['total'] > 0): ?>
-  <div class="list-toolbar">
+  <?php
+    // Busca no servidor (GET) + o filtro instantâneo do JS na mesma caixa: o
+    // JS age enquanto se digita, o form vale ao apertar Enter, ao recarregar e
+    // para quem chega por um link já filtrado.
+    $filtrando = $busca !== '' || $status_filtro !== '';
+  ?>
+  <form class="list-toolbar client-toolbar" method="get" action="<?= e($config->url('/clients')) ?>" role="search">
     <div class="search-box">
-      <span>⌕</span>
-      <input id="clientSearch" type="search" placeholder="Buscar por nome ou segmento...">
+      <span aria-hidden="true">⌕</span>
+      <label class="sr-only" for="clientSearch">Buscar cliente por nome ou segmento</label>
+      <input id="clientSearch" type="search" name="busca" value="<?= e($busca) ?>"
+             placeholder="Buscar por nome ou segmento..." maxlength="80">
     </div>
+    <label class="toolbar-filter">Status
+      <select name="status">
+        <option value="" <?= $status_filtro === '' ? 'selected' : '' ?>>Todos</option>
+        <option value="active" <?= $status_filtro === 'active' ? 'selected' : '' ?>>Ativos</option>
+        <option value="inactive" <?= $status_filtro === 'inactive' ? 'selected' : '' ?>>Inativos</option>
+      </select>
+    </label>
     <div class="toolbar-right">
-      <span><?= (int) $resumo['ativos'] ?> ativo(s) · <?= (int) $resumo['total'] ?> no total</span>
-      <span class="view-toggle">▦</span>
+      <button class="button outline toolbar-submit" type="submit">Filtrar</button>
+      <?php if ($filtrando): ?>
+        <a class="toolbar-clear" href="<?= e($config->url('/clients')) ?>">Limpar</a>
+      <?php endif; ?>
+      <span class="toolbar-count">
+        <?php if ($filtrando): ?>
+          mostrando <?= count($clientes) ?> de <?= (int) $resumo['total'] ?>
+        <?php else: ?>
+          <?= (int) $resumo['ativos'] ?> ativo(s) · <?= (int) $resumo['total'] ?> no total
+        <?php endif; ?>
+      </span>
     </div>
-  </div>
+  </form>
 
   <div class="client-grid" id="clientGrid">
     <?php foreach ($clientes as $cliente): ?>
@@ -69,18 +95,36 @@ ob_start();
           <div class="card-divider"></div>
           <div class="card-meta">
             <span class="meta-dot"></span><?= e((string) ($cliente['segment'] ?: 'Segmento não informado')) ?>
-            <span class="card-date"><?= e(mb_substr((string) $cliente['created_at'], 0, 10)) ?></span>
+            <span class="card-date"><?= e(date('d/m/Y', (int) strtotime((string) $cliente['created_at']))) ?></span>
           </div>
         </div>
       </a>
     <?php endforeach; ?>
   </div>
 
-  <div id="noSearchResults" class="empty-state" hidden>
-    <span class="empty-icon">⌕</span>
-    <b>Nenhum resultado encontrado</b>
-    <p>Tente buscar por outro nome ou segmento.</p>
-  </div>
+  <?php if ($clientes === []): ?>
+    <?php /* Vazio de verdade: o filtro não achou nada (sem JS, inclusive). */ ?>
+    <div class="empty-state" id="noSearchResults">
+      <span class="empty-icon">⌕</span>
+      <b>Nenhum cliente com esse filtro</b>
+      <p>
+        <?php if ($busca !== '' && $status_filtro !== ''): ?>
+          Nada para “<?= e($busca) ?>” entre os <?= $status_filtro === 'active' ? 'ativos' : 'inativos' ?>.
+        <?php elseif ($busca !== ''): ?>
+          Nada para “<?= e($busca) ?>” em nome, nome fantasia ou segmento.
+        <?php else: ?>
+          Nenhum cliente <?= $status_filtro === 'active' ? 'ativo' : 'inativo' ?> no portfólio.
+        <?php endif; ?>
+        <a href="<?= e($config->url('/clients')) ?>">Ver todos os <?= (int) $resumo['total'] ?></a>.
+      </p>
+    </div>
+  <?php else: ?>
+    <div id="noSearchResults" class="empty-state" hidden>
+      <span class="empty-icon">⌕</span>
+      <b>Nenhum resultado encontrado</b>
+      <p>Tente buscar por outro nome ou segmento.</p>
+    </div>
+  <?php endif; ?>
 <?php else: ?>
   <div class="empty-state clients-empty">
     <div class="empty-illustration">

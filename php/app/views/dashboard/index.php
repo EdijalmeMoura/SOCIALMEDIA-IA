@@ -246,7 +246,7 @@ if ($client_total === 0) {
             <span class="check-icon">◫</span>
             <div>
               <b><a href="<?= e($config->url('/clients/' . $cliente['id'])) ?>" style="color:inherit"><?= e((string) ($cliente['trade_name'] ?: $cliente['company_name'])) ?></a></b>
-              <small><?= e((string) ($cliente['segment'] ?: 'Segmento não informado')) ?> · <?= e(mb_substr((string) $cliente['created_at'], 0, 10)) ?></small>
+              <small><?= e((string) ($cliente['segment'] ?: 'Segmento não informado')) ?> · desde <?= e(date('d/m/Y', (int) strtotime((string) $cliente['created_at']))) ?></small>
             </div>
           </li>
         <?php endforeach; ?>

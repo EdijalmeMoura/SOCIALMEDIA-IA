@@ -121,6 +121,25 @@ final class ReportController
         foreach ($rotulos as $rotulo => $chave) {
             $linhas[] = [$rotulo, (string) $relatorio['metrics'][$chave]];
         }
+        // As duas seções que a tela mostra e o CSV não levava.
+        $linhas[] = ['Rede', 'Pautas planejadas'];
+        foreach ($relatorio['network_rows'] as $redeLinha) {
+            $linhas[] = [(string) $redeLinha['network'], (string) $redeLinha['posts']];
+        }
+        $linhas[] = [];
+        $linhas[] = ['Consumo de IA no período', 'Modelo', 'Chamadas', 'Tokens'];
+        $consumo = $this->repo->consumoIa($empresa, $periodo['inicio'], $periodo['fim'], $clientId);
+        if ($consumo === []) {
+            $linhas[] = ['Nenhuma chamada de IA no período', '', '', ''];
+        }
+        foreach ($consumo as $consumoLinha) {
+            $linhas[] = [
+                (string) $consumoLinha['feature'],
+                (string) $consumoLinha['model'],
+                (string) $consumoLinha['chamadas'],
+                (string) ((int) $consumoLinha['entrada'] + (int) $consumoLinha['saida']),
+            ];
+        }
         $linhas[] = [];
         $linhas[] = ['Categoria', 'Cliente', 'Conteúdo', 'Rede', 'Data registrada (UTC)', 'Status interno'];
         foreach ($relatorio['activity'] as $linha) {

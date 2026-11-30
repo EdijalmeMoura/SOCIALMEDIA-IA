@@ -6,6 +6,9 @@
  * @var array<string,mixed>|null $selecionado
  * @var array<int,array<string,mixed>> $artes
  * @var array<int,array<string,mixed>> $posts
+ * @var array{artes:int,pautas:int} $disponiveis
+ * @var string $busca
+ * @var bool $ver_todas
  * @var array<int,array<string,mixed>> $aprovacoes
  * @var string|null $status_filtro
  * @var array<string,int> $contagem
@@ -90,7 +93,42 @@ ob_start();
               <a href="<?= e($config->url('/planner')) ?>">planejamento</a> — o que já está em revisão não aparece aqui.</p>
           </div>
         <?php else: ?>
-          <form method="post" action="<?= e($config->url('/approvals')) ?>" class="approval-send-form">
+          <?php
+            $urlEnvio = static fn (array $extra): string => '?' . http_build_query(array_merge(
+                ['client_id' => (int) $selecionado['id']],
+                $status_filtro !== null ? ['status' => $status_filtro] : [],
+                $extra
+            )) . '#enviar';
+            $haMaisEnvio = $disponiveis['artes'] > count($artes) || $disponiveis['pautas'] > count($posts);
+          ?>
+          <div class="approval-send-tools">
+            <form method="get" action="<?= e($config->url('/approvals')) ?>" role="search">
+              <input type="hidden" name="client_id" value="<?= (int) $selecionado['id'] ?>">
+              <?php if ($status_filtro !== null): ?>
+                <input type="hidden" name="status" value="<?= e($status_filtro) ?>">
+              <?php endif; ?>
+              <label class="sr-only" for="approvalSearch">Procurar arte ou pauta para enviar</label>
+              <div class="search-row">
+                <input id="approvalSearch" type="search" name="busca" value="<?= e($busca) ?>"
+                       placeholder="Procurar arte ou pauta..." maxlength="80">
+                <button class="button outline toolbar-submit" type="submit">Buscar</button>
+              </div>
+            </form>
+            <p class="approval-send-info">
+              <?php if ($busca !== ''): ?>
+                Resultados para “<?= e($busca) ?>”.
+                <a href="<?= e($urlEnvio([])) ?>">Limpar busca</a>
+              <?php elseif ($ver_todas): ?>
+                Mostrando todas as <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?>.
+                <a href="<?= e($urlEnvio([])) ?>">Voltar às 8 mais próximas</a>
+              <?php elseif ($haMaisEnvio): ?>
+                <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?> conteúdo(s) para enviar.
+                <a href="<?= e($urlEnvio(['fontes' => 'todas'])) ?>">Ver todas</a>
+              <?php endif; ?>
+            </p>
+          </div>
+
+          <form method="post" action="<?= e($config->url('/approvals')) ?>" class="approval-send-form" id="enviar">
             <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
             <input type="hidden" name="client_id" value="<?= (int) $selecionado['id'] ?>">
 

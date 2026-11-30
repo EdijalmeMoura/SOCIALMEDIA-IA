@@ -118,3 +118,7 @@
   .report-table-row>span:nth-child(3){grid-column:1 / span 2}
   .report-table-row>span:nth-child(4){grid-column:1;font-size:8px;color:#969bab}
 }
+
+/* v1.27 — pauta sem rede informada aparece na tabela, marcada. */
+.report-network-row.is-unassigned b { color: #8a6a26; font-style: italic; }
+html[data-theme="escuro"] .report-network-row.is-unassigned b { color: #f0cf94; }

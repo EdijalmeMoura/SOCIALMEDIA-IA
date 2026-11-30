@@ -58,11 +58,20 @@ final class ApprovalController
         $status = (string) ($req->input('status') ?? '');
         $status = isset(ApprovalRepository::STATUS[$status]) ? $status : null;
 
+        // Busca e limite na lista de envio: eram todas as artes e todas as
+        // pautas numa coluna de rádio, com o botão "Enviar" no fim da rolagem.
+        $busca = mb_substr(trim((string) ($req->input('busca') ?? '')), 0, 80);
+        $verTodas = (string) ($req->input('fontes') ?? '') === 'todas';
+        $limite = ($verTodas || $busca !== '') ? null : 8;
+
         return $this->render('approvals/index', $req, [
             'clientes' => $clientes,
             'selecionado' => $selecionado,
-            'artes' => $selecionado !== null ? $this->repo->artesDisponiveis((int) $selecionado['id'], $empresa) : [],
-            'posts' => $selecionado !== null ? $this->repo->postsDisponiveis((int) $selecionado['id'], $empresa) : [],
+            'artes' => $selecionado !== null ? $this->repo->artesDisponiveis((int) $selecionado['id'], $empresa, $limite, $busca) : [],
+            'posts' => $selecionado !== null ? $this->repo->postsDisponiveis((int) $selecionado['id'], $empresa, $limite, $busca) : [],
+            'disponiveis' => $selecionado !== null ? $this->repo->contarDisponiveis((int) $selecionado['id'], $empresa) : ['artes' => 0, 'pautas' => 0],
+            'busca' => $busca,
+            'ver_todas' => $verTodas,
             'aprovacoes' => $this->repo->lista($empresa, 100, $status),
             'status_filtro' => $status,
             'contagem' => $this->repo->contagem($empresa),

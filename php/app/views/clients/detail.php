@@ -41,7 +41,7 @@ ob_start();
         <h1><?= e($nome) ?></h1>
         <p class="page-subtitle">
           <?= e($v('segment') !== '' ? $v('segment') : 'Segmento não informado') ?>
-          <span class="dot-separator">·</span> Cliente desde <?= e(mb_substr($v('created_at'), 0, 10)) ?>
+          <span class="dot-separator">·</span> Cliente desde <?= e(date('d/m/Y', (int) strtotime($v('created_at')))) ?>
         </p>
       </div>
     </div>

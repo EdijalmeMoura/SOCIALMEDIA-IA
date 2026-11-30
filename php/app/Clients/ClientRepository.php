@@ -32,16 +32,38 @@ final class ClientRepository
     }
 
     /** @return array<int,array<string,mixed>> */
-    public function forCompany(int $companyId): array
+    /**
+     * Clientes da empresa, com busca e status opcionais.
+     *
+     * A busca era só JavaScript na tela: recarregar, salvar o link ou abrir no
+     * celular perdia o filtro. Aqui ela é do servidor — o JS continua filtrando
+     * sem recarregar, mas o resultado também existe numa URL.
+     *
+     * @param string $busca procura em nome, nome fantasia e segmento
+     * @param string $status 'active', 'inactive' ou '' para todos
+     */
+    public function forCompany(int $companyId, string $busca = '', string $status = ''): array
     {
+        $filtros = '';
+        $parametros = [$companyId];
+        if ($busca !== '') {
+            $filtros .= ' AND (c.company_name LIKE ? OR c.trade_name LIKE ? OR c.segment LIKE ?)';
+            $alvo = '%' . $busca . '%';
+            array_push($parametros, $alvo, $alvo, $alvo);
+        }
+        if (in_array($status, ['active', 'inactive'], true)) {
+            $filtros .= ' AND c.status = ?';
+            $parametros[] = $status;
+        }
+
         return $this->db->all(
             'SELECT c.*, b.primary_color, b.secondary_color, b.accent_color, b.logo_path,
                     (SELECT COUNT(*) FROM client_assets a WHERE a.client_id = c.id) AS asset_count
              FROM clients c
              LEFT JOIN client_branding b ON b.client_id = c.id
-             WHERE c.company_id = ?
+             WHERE c.company_id = ?' . $filtros . '
              ORDER BY c.company_name COLLATE NOCASE',
-            [$companyId]
+            $parametros
         );
     }
 

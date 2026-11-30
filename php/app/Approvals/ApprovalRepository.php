@@ -46,8 +46,25 @@ final class ApprovalRepository
     }
 
     /** Artes exportadas e ainda sem pendência (prontas para enviar). */
-    public function artesDisponiveis(int $clientId, int $companyId): array
+    /**
+     * Arte exportada que ainda pode ir para o cliente.
+     *
+     * Com limite e busca: a lista de envio despejava tudo numa coluna de
+     * rádio única, e a marca com seis meses de estúdio tinha dezenas de itens
+     * antes do botão "Enviar".
+     */
+    public function artesDisponiveis(int $clientId, int $companyId, ?int $limite = null, string $busca = ''): array
     {
+        $filtro = '';
+        $parametros = [$companyId, $clientId];
+        if ($busca !== '') {
+            $filtro = ' AND cp.subject LIKE ?';
+            $parametros[] = '%' . $busca . '%';
+        }
+        if ($limite !== null && $limite > 0) {
+            $parametros[] = $limite;
+        }
+
         return $this->db->all(
             "SELECT cp.id, cp.subject, cp.format_key, cp.updated_at
              FROM creative_posts cp
@@ -57,15 +74,33 @@ final class ApprovalRepository
                    SELECT 1 FROM approvals a
                    WHERE a.company_id = cp.company_id AND a.client_id = cp.client_id
                      AND a.creative_id = cp.id AND a.status = 'pending'
-               )
-             ORDER BY cp.updated_at DESC, cp.id DESC",
-            [$companyId, $clientId]
+               )" . $filtro . "
+             ORDER BY cp.updated_at DESC, cp.id DESC"
+            . ($limite !== null && $limite > 0 ? ' LIMIT ?' : ''),
+            $parametros
         );
     }
 
     /** Pautas planejadas e ainda sem pendência. */
-    public function postsDisponiveis(int $clientId, int $companyId): array
+    /**
+     * Pauta ainda sem pendência, com a mais próxima primeiro.
+     *
+     * A ordem é a data de publicação: o que vai ao ar antes é o que costuma
+     * precisar de revisão antes.
+     */
+    public function postsDisponiveis(int $clientId, int $companyId, ?int $limite = null, string $busca = ''): array
     {
+        $filtro = '';
+        $parametros = [$companyId, $clientId];
+        if ($busca !== '') {
+            $filtro = ' AND (p.theme LIKE ? OR p.caption LIKE ?)';
+            $parametros[] = '%' . $busca . '%';
+            $parametros[] = '%' . $busca . '%';
+        }
+        if ($limite !== null && $limite > 0) {
+            $parametros[] = $limite;
+        }
+
         return $this->db->all(
             "SELECT p.id, p.theme, p.network, p.publication_date
              FROM posts p
@@ -74,10 +109,20 @@ final class ApprovalRepository
                    SELECT 1 FROM approvals a
                    WHERE a.company_id = p.company_id AND a.client_id = p.client_id
                      AND a.planned_post_id = p.id AND a.status = 'pending'
-               )
-             ORDER BY p.publication_date, p.position, p.id",
-            [$companyId, $clientId]
+               )" . $filtro . "
+             ORDER BY p.publication_date, p.position, p.id"
+            . ($limite !== null && $limite > 0 ? ' LIMIT ?' : ''),
+            $parametros
         );
+    }
+
+    /** Quantas artes e pautas ainda podem ser enviadas (para o "X de Y"). */
+    public function contarDisponiveis(int $clientId, int $companyId): array
+    {
+        return [
+            'artes' => count($this->artesDisponiveis($clientId, $companyId)),
+            'pautas' => count($this->postsDisponiveis($clientId, $companyId)),
+        ];
     }
 
     /** @return array<int,array<string,mixed>> */

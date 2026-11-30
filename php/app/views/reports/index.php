@@ -115,7 +115,7 @@ ob_start();
     <div class="report-panel-head">
       <div>
         <h2>Atividade por rede</h2>
-        <p>Pautas planejadas no período.</p>
+        <p>Pautas planejadas no período<?= in_array(true, array_map(static fn (array $l): bool => !empty($l['sem_rede']), $relatorio['network_rows']), true) ? ', inclusive as que ficaram sem rede informada' : '' ?>.</p>
       </div>
     </div>
     <?php if ($relatorio['network_rows'] === []): ?>
@@ -125,7 +125,7 @@ ob_start();
         <div class="report-network-head"><span>REDE</span><span>PLANEJADOS</span><span>%</span></div>
         <?php $totalRedes = max(1, (int) $metricas['planned_posts']); ?>
         <?php foreach ($relatorio['network_rows'] as $linha): ?>
-          <div class="report-network-row">
+          <div class="report-network-row<?= !empty($linha['sem_rede']) ? ' is-unassigned' : '' ?>">
             <b><?= e((string) $linha['network']) ?></b>
             <span><?= (int) $linha['posts'] ?></span>
             <span><?= (int) round(100 * (int) $linha['posts'] / $totalRedes) ?>%</span>

@@ -166,10 +166,21 @@ final class ReportRepository
                 $linhasRede[] = ['network' => $rede, 'posts' => $porRede[$rede]];
             }
         }
+        $redesConhecidas = PlanGenerator::REDES;
+        $foraDaLista = 0;
         foreach ($porRede as $rede => $total) {
-            if (!in_array($rede, PlanGenerator::REDES, true)) {
-                $linhasRede[] = ['network' => $rede, 'posts' => $total];
+            if (!in_array($rede, $redesConhecidas, true)) {
+                if (trim((string) $rede) === '') {
+                    // Pauta criada sem rede (importação, ajuste manual): sem esta
+                    // linha ela sumia da tabela e o total não fechava.
+                    $foraDaLista += $total;
+                } else {
+                    $linhasRede[] = ['network' => $rede, 'posts' => $total];
+                }
             }
+        }
+        if ($foraDaLista > 0) {
+            $linhasRede[] = ['network' => 'Sem rede informada', 'posts' => $foraDaLista, 'sem_rede' => true];
         }
 
         $atividade = [];

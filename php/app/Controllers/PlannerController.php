@@ -51,9 +51,19 @@ final class PlannerController
         }
         $empresa = (int) $usuario['company_id'];
 
+        // Filtros da lista de calendários (GET, para o link valer).
+        $busca = mb_substr(trim((string) ($req->input('busca') ?? '')), 0, 80);
+        $marca = (int) ($req->input('marca') ?? 0);
+        $ordem = (string) ($req->input('ordem') ?? 'recentes');
+        $ordem = in_array($ordem, ['recentes', 'antigos', 'maiores'], true) ? $ordem : 'recentes';
+
         return $this->render('planner/index', $req, [
             'clientes' => $this->repo->clientesAtivos($empresa),
-            'planos' => $this->repo->planos($empresa),
+            'planos' => $this->repo->planos($empresa, 60, $busca, $marca, $ordem),
+            'planos_total' => $this->repo->contarPlanos($empresa),
+            'busca' => $busca,
+            'marca_filtro' => $marca,
+            'ordem' => $ordem,
             'ia_configurada' => $this->gerador->iaConfigurada(),
             'modelo' => $this->gerador->modelo(),
             'consumo' => $this->repo->consumoIa($empresa),

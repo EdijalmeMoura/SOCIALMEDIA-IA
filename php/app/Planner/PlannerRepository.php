@@ -35,19 +35,48 @@ final class PlannerRepository
     }
 
     /** @return array<int,array<string,mixed>> */
-    public function planos(int $companyId, int $limite = 60): array
+    /**
+     * Calendários da empresa, com busca, filtro por marca e ordem.
+     *
+     * A lista era só "os 60 mais recentes, sem filtro": a marca que planeja
+     * toda semana não acha o calendário de três meses atrás sem rolar tudo.
+     *
+     * @param string $busca procura no título do plano e no nome da marca
+     * @param int $clientId 0 = todas as marcas
+     * @param string $ordem 'recentes' (padrão), 'antigos' ou 'maiores'
+     */
+    public function planos(int $companyId, int $limite = 60, string $busca = '', int $clientId = 0, string $ordem = 'recentes'): array
     {
+        $filtros = '';
+        $parametros = [$companyId];
+        if ($busca !== '') {
+            $filtros .= ' AND (cc.title LIKE ? OR c.company_name LIKE ? OR c.trade_name LIKE ?)';
+            $alvo = '%' . $busca . '%';
+            array_push($parametros, $alvo, $alvo, $alvo);
+        }
+        if ($clientId > 0) {
+            $filtros .= ' AND cc.client_id = ?';
+            $parametros[] = $clientId;
+        }
+        $ordenacao = match ($ordem) {
+            'antigos' => 'cc.created_at ASC, cc.id ASC',
+            'maiores' => 'post_count DESC, cc.created_at DESC',
+            default => 'cc.created_at DESC, cc.id DESC',
+        };
+        $parametros[] = $limite;
+
         return $this->db->all(
             'SELECT cc.*, c.company_name, c.trade_name,
                     (SELECT COUNT(*) FROM posts p WHERE p.calendar_id = cc.id) AS post_count
              FROM content_calendar cc
              JOIN clients c ON c.id = cc.client_id AND c.company_id = cc.company_id
-             WHERE cc.company_id = ?
-             ORDER BY cc.created_at DESC, cc.id DESC
+             WHERE cc.company_id = ?' . $filtros . '
+             ORDER BY ' . $ordenacao . '
              LIMIT ?',
-            [$companyId, $limite]
+            $parametros
         );
     }
+
 
     public function plano(int $id, int $companyId): ?array
     {

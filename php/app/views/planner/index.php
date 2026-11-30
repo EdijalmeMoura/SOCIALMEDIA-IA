@@ -4,6 +4,10 @@
  *
  * @var array<int,array<string,mixed>> $clientes
  * @var array<int,array<string,mixed>> $planos
+ * @var int $planos_total
+ * @var string $busca
+ * @var int $marca_filtro
+ * @var string $ordem
  * @var bool $ia_configurada
  * @var string $modelo
  * @var array{geracoes:int,entrada:int,saida:int} $consumo
@@ -131,17 +135,65 @@ ob_start();
   </section>
 <?php endif; ?>
 
+<?php
+  $filtrandoPlanos = $busca !== '' || $marca_filtro > 0 || $ordem !== 'recentes';
+?>
 <section class="panel">
   <div class="panel-heading">
     <div>
       <h3>Calendários</h3>
-      <p><?= count($planos) ?> planejamento(s) neste workspace · <?= (int) $consumo['geracoes'] ?> geração(ões) de IA neste mês</p>
+      <p>
+        <?php if ($filtrandoPlanos): ?>
+          mostrando <?= count($planos) ?> de <?= (int) $planos_total ?> · <?= (int) $consumo['geracoes'] ?> geração(ões) de IA neste mês
+        <?php else: ?>
+          <?= (int) $planos_total ?> planejamento(s) neste workspace · <?= (int) $consumo['geracoes'] ?> geração(ões) de IA neste mês
+        <?php endif; ?>
+      </p>
     </div>
   </div>
 
+  <?php if ($planos_total > 0): ?>
+    <form class="list-toolbar plan-toolbar" method="get" action="<?= e($config->url('/planner')) ?>" role="search">
+      <div class="search-box">
+        <span aria-hidden="true">⌕</span>
+        <label class="sr-only" for="planSearch">Buscar calendário por título ou marca</label>
+        <input id="planSearch" type="search" name="busca" value="<?= e($busca) ?>"
+               placeholder="Buscar por título ou marca..." maxlength="80">
+      </div>
+      <label class="toolbar-filter">Marca
+        <select name="marca">
+          <option value="0">Todas</option>
+          <?php foreach ($clientes as $clientePlano): ?>
+            <option value="<?= (int) $clientePlano['id'] ?>" <?= $marca_filtro === (int) $clientePlano['id'] ? 'selected' : '' ?>>
+              <?= e((string) ($clientePlano['trade_name'] ?: $clientePlano['company_name'])) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <label class="toolbar-filter">Ordem
+        <select name="ordem">
+          <option value="recentes" <?= $ordem === 'recentes' ? 'selected' : '' ?>>Mais recentes</option>
+          <option value="antigos" <?= $ordem === 'antigos' ? 'selected' : '' ?>>Mais antigos</option>
+          <option value="maiores" <?= $ordem === 'maiores' ? 'selected' : '' ?>>Mais publicações</option>
+        </select>
+      </label>
+      <div class="toolbar-right">
+        <button class="button outline toolbar-submit" type="submit">Filtrar</button>
+        <?php if ($filtrandoPlanos): ?>
+          <a class="toolbar-clear" href="<?= e($config->url('/planner')) ?>">Limpar</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  <?php endif; ?>
+
   <?php if ($planos === []): ?>
     <div class="empty-state" style="padding:28px 0">
-      <p class="page-subtitle">Nenhum planejamento ainda. O primeiro calendário aparece aqui.</p>
+      <?php if ($filtrandoPlanos): ?>
+        <p class="page-subtitle">Nenhum calendário com esse filtro.
+          <a class="toolbar-clear" href="<?= e($config->url('/planner')) ?>">Ver os <?= (int) $planos_total ?></a>.</p>
+      <?php else: ?>
+        <p class="page-subtitle">Nenhum planejamento ainda. O primeiro calendário aparece aqui.</p>
+      <?php endif; ?>
     </div>
   <?php else: ?>
     <div class="plan-list">

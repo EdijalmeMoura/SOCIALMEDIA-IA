@@ -15,7 +15,7 @@ Port do produto para **PHP 8.0+ puro**, pensado para hospedagem compartilhada
 
 ## Baixar o pacote pronto
 
-**Última versão: [`php-v1.26`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26)** — todos os módulos,
+**Última versão: [`php-v1.27`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27)** — todos os módulos,
 incluindo Meta (conexões e publicação real) e IA com os modelos atuais da OpenAI.
 
 > **O pacote não está anexado como asset das releases** (o upload de binário
@@ -27,6 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
+| **v1.27** | **As quatro telas que faltavam**: **Clientes** com busca e status **no servidor** (o filtro era só JS e sumia ao recarregar), **Planejamento** com busca, marca e ordem nos calendários, **Aprovações** com busca e limite na lista de envio (despejava todas as pautas numa coluna de rádio) e **Relatórios** com data em pt-BR, a linha "sem rede informada" na tabela e o CSV levando rede e consumo de IA | [php-v1.27](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27) | [`SOCIALMEDIA-IA-php-v1.27.zip`](downloads/SOCIALMEDIA-IA-php-v1.27.zip) |
 | **v1.26** | **Feed 2.0**: a grade era montada **só arrastando**, e arrastar do HTML5 não existe no celular — agora cada item tem **↑ ↓ ⇤ ⇥** (mover um passo, para o começo ou para o fim) que gravam na hora; as **fontes** (artes e pautas fora da grade) pararam de despejar tudo, com **busca**, **12 por vez**, **"mostrando X de Y"** e **"ver todas"**; **miniatura de verdade** das artes; e a tela inteira ganhou **fonte legível** (era 7–9 px) e **par no modo escuro** | [php-v1.26](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26) | [`SOCIALMEDIA-IA-php-v1.26.zip`](downloads/SOCIALMEDIA-IA-php-v1.26.zip) |
 | **v1.25** | **Visão geral 2.0**: o dashboard deixou de ser a ficha técnica da instalação e passou a mostrar o **trabalho** — posts à frente, revisões com o cliente (e as paradas há mais de 3 dias), fila da agenda com vencidos e rascunhos — com bloco **"Pede atenção agora"**, as próximas publicações, a fila e os atalhos com número | [php-v1.25](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.25) | [`SOCIALMEDIA-IA-php-v1.25.zip`](downloads/SOCIALMEDIA-IA-php-v1.25.zip) |
 | **v1.24** | **Agenda 2.0**: a agenda existia pronta e **sem link nenhum no produto** — agora tem item no menu, **abas** (Tudo · Na fila · Histórico) com contagem, **filtro de cliente que vale para a fila**, **fila agrupada por dia** ("Hoje", "Amanhã") e aviso de **horários vencidos** esperando decisão | [php-v1.24](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.24) | [`SOCIALMEDIA-IA-php-v1.24.zip`](downloads/SOCIALMEDIA-IA-php-v1.24.zip) |
@@ -84,6 +85,26 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 
 ### Descrição de cada módulo
 
+- **v1.27 — As quatro telas que faltavam.**
+  Com Estúdio, Agenda, Feed e a visão geral modernizados, sobravam quatro
+  telas intocadas — e cada uma tinha um defeito de fundo, não de acabamento:
+  **Clientes**: a busca por nome ou segmento era **só JavaScript**. Recarregar,
+  salvar o link ou abrir no celular perdia o filtro, e sem JS a lista vinha
+  inteira e sem explicação. Agora a busca e o filtro de **status** são do
+  servidor (GET), com "mostrando X de Y", vazio próprio ("nenhum cliente com
+  esse filtro", com o link para ver todos) e o filtro instantâneo do JS
+  mantido como atalho enquanto se digita;
+  **Planejamento**: os calendários não tinham busca nem filtro — só "os 60 mais
+  recentes". Ganharam **busca por título ou marca**, **filtro de marca** e
+  **ordem** (mais recentes, mais antigos, mais publicações);
+  **Aprovações**: o seletor de envio despejava **todas** as artes e **todas**
+  as pautas do cliente numa coluna de rádio, com o botão "Enviar" no fim da
+  rolagem. Agora mostra **8**, com busca que procura em todas, "ver todas" e
+  as pautas ordenadas pela data mais próxima;
+  **Relatórios**: datas em **pt-BR** (aparecia `2026-11-30`), a linha
+  **"sem rede informada"** na tabela de redes — a pauta criada sem rede sumia e
+  o total não fechava — e o **CSV** passou a levar as duas seções que só
+  existiam na tela (rede e consumo de IA).
 - **v1.26 — O Feed passou a funcionar no celular.**
   A grade do Instagram é a tela do produto em que o cliente reconhece o
   resultado, e ela tinha um problema de fundo: **a única forma de mudar a

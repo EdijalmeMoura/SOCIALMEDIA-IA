@@ -5451,6 +5451,123 @@ check('CSS do feed tem par no modo escuro', str_contains($cssFeedNovo, 'prefers-
 check('botões de mover têm alvo de toque no celular', str_contains($cssFeedNovo, '.tile-move button{height:36px'));
 check('dica de toque some com mouse', str_contains($cssFeedNovo, '@media(hover:hover) and (pointer:fine)'));
 
+echo "\n[94] v1.27: filtros no servidor em Clientes, Planejamento e Aprovações\n";
+$logar($app, $idUsuario);
+$csrf = $app->session->csrfToken();
+
+// --- Clientes: a busca vale fora do JS -------------------------------
+$app->db->run("INSERT INTO clients (company_id, company_name, trade_name, segment, status) VALUES (?, 'Studio Pilates', 'Pilates Centro', 'Saúde', 'active')", [$empresaTeste]);
+$app->db->run("INSERT INTO clients (company_id, company_name, status) VALUES (?, 'Café Antigo', 'inactive')", [$empresaTeste]);
+$listaClientes = $app->handle(requisicao('GET', '/clients'));
+assertSame('lista de clientes responde 200', 200, $listaClientes->status);
+check('a busca é um form GET (vale sem JS)', str_contains($listaClientes->body, 'class="list-toolbar client-toolbar"')
+    && str_contains($listaClientes->body, 'method="get"')
+    && str_contains($listaClientes->body, 'name="busca"'));
+$soPilates = $app->handle(requisicao('GET', '/clients', [], ['busca' => 'pilates']));
+check('busca no servidor filtra o portfólio', str_contains($soPilates->body, 'Pilates Centro')
+    && !str_contains($soPilates->body, 'Café Antigo') && !str_contains($soPilates->body, 'Bravo'));
+check('busca diz quantos ficaram de fora', str_contains($soPilates->body, 'mostrando 1 de'));
+
+// Segmento também é procurado (era a promessa do placeholder antigo).
+$porSegmento = $app->handle(requisicao('GET', '/clients', [], ['busca' => 'Saúde']));
+check('busca alcança o segmento', str_contains($porSegmento->body, 'Pilates Centro')
+    && !str_contains($porSegmento->body, 'Café Antigo'));
+
+$porStatus = $app->handle(requisicao('GET', '/clients', [], ['status' => 'inactive']));
+check('filtro de status mostra só inativos', str_contains($porStatus->body, 'Café Antigo')
+    && !str_contains($porStatus->body, 'Pilates Centro'));
+
+$semResultado = $app->handle(requisicao('GET', '/clients', [], ['busca' => 'naoexisteisso']));
+check('busca sem resultado tem vazio próprio', str_contains($semResultado->body, 'Nenhum cliente com esse filtro')
+    && str_contains($semResultado->body, 'naoexisteisso'));
+check('o vazio oferece limpar o filtro', str_contains($semResultado->body, 'Ver todos os'));
+
+// Isolamento: a busca não alcança outra empresa.
+check('busca de clientes não cruza empresas', !str_contains(
+    $app->handle(requisicao('GET', '/clients', [], ['busca' => 'Sigiloso']))->body,
+    'Cliente Sigiloso'
+));
+
+// A data do cartão é pt-BR, não ISO.
+check('cartão de cliente mostra data brasileira', !preg_match('/class="card-date">\d{4}-\d{2}-\d{2}</', $listaClientes->body)
+    && (bool) preg_match('/class="card-date">\d{2}\/\d{2}\/\d{4}</', $listaClientes->body));
+
+// --- Planejamento: filtros na lista de calendários --------------------
+$logar($app, $idUsuario);
+$telaPlanos = $app->handle(requisicao('GET', '/planner'));
+assertSame('planejamento responde 200', 200, $telaPlanos->status);
+check('lista de calendários ganhou filtros', str_contains($telaPlanos->body, 'class="list-toolbar plan-toolbar"')
+    && str_contains($telaPlanos->body, 'name="marca"') && str_contains($telaPlanos->body, 'name="ordem"'));
+
+$repoPlano = new \Smia\Planner\PlannerRepository($app->db);
+$todosPlanos = $repoPlano->planos($empresaTeste);
+check('filtro por marca devolve só a marca pedida', array_reduce(
+    $repoPlano->planos($empresaTeste, 60, '', $clientePlano),
+    static fn (bool $ok, array $p): bool => $ok && (int) $p['client_id'] === $clientePlano,
+    true
+));
+$porTitulo = $repoPlano->planos($empresaTeste, 60, (string) ($todosPlanos[0]['title'] ?? 'zzz'));
+check('busca por título acha o calendário', $porTitulo !== [] && (int) $porTitulo[0]['id'] === (int) $todosPlanos[0]['id']);
+check('ordem "maiores" começa pelo maior', (static function (array $lista): bool {
+    for ($i = 1; $i < count($lista); $i++) {
+        if ((int) $lista[$i - 1]['post_count'] < (int) $lista[$i]['post_count']) {
+            return false;
+        }
+    }
+    return true;
+})($repoPlano->planos($empresaTeste, 60, '', 0, 'maiores')));
+check('contagem de calendários bate com a lista', $repoPlano->contarPlanos($empresaTeste) === count($todosPlanos));
+
+// --- Aprovações: lista de envio com busca e limite -------------------
+$logar($app, $idUsuario);
+$telaEnvio = $app->handle(requisicao('GET', '/approvals', [], ['client_id' => (string) $clientePlano]));
+assertSame('aprovações respondem 200', 200, $telaEnvio->status);
+check('lista de envio tem busca', str_contains($telaEnvio->body, 'approvalSearch'));
+check('lista de envio tem âncora no form', str_contains($telaEnvio->body, 'id="enviar"'));
+$repoAprov = new \Smia\Approvals\ApprovalRepository($app->db);
+$contagemEnvio = $repoAprov->contarDisponiveis($clientePlano, $empresaTeste);
+$limitadasAprov = $repoAprov->postsDisponiveis($clientePlano, $empresaTeste, 8);
+check('limite de 8 vale para a lista de envio', count($limitadasAprov) <= 8);
+check('o limite não perde conteúdo: a contagem é do total', $contagemEnvio['pautas'] >= count($limitadasAprov));
+check('busca na lista de envio procura no tema', $repoAprov->postsDisponiveis($clientePlano, $empresaTeste, null, 'volume 15') !== []);
+check('busca da lista de envio respeita a marca', $repoAprov->postsDisponiveis($clientePlano, $empresaTeste, null, 'billboard alheio') === []);
+
+// --- Relatórios: pauta sem rede e CSV completo ----------------------
+$app->db->run(
+    "INSERT INTO posts (company_id, client_id, calendar_id, publication_date, network, theme,
+        strategic_objective, content_type, main_text, caption, visual_brief, image_suggestion)
+     VALUES (?, ?, ?, ?, '', 'Pauta sem rede', 'objetivo', 'feed', 'texto', 'legenda', 'brief', 'sugestao')",
+    [$empresaTeste, $clientePlano, (int) $app->db->scalar('SELECT id FROM content_calendar WHERE client_id = ? LIMIT 1', [$clientePlano]),
+     gmdate('Y-m-d')]
+);
+$relatorioSemRede = $app->handle(requisicao('GET', '/reports', [], [
+    'start_date' => gmdate('Y-m-d', time() - 86400 * 30),
+    'end_date' => gmdate('Y-m-d', time() + 86400),
+]));
+check('pauta sem rede aparece na tabela de redes', str_contains($relatorioSemRede->body, 'Sem rede informada'));
+check('a tabela avisa que inclui as sem rede', str_contains($relatorioSemRede->body, 'is-unassigned'));
+
+$logar($app, $idUsuario);
+$csvCompleto = $app->handle(requisicao('GET', '/reports/export.csv', [], [
+    'start_date' => gmdate('Y-m-d', time() - 86400 * 30),
+    'end_date' => gmdate('Y-m-d', time() + 86400),
+]));
+check('CSV traz a tabela por rede', str_contains($csvCompleto->body, 'Rede;Pautas planejadas'));
+check('CSV traz o consumo de IA', str_contains($csvCompleto->body, 'Consumo de IA no período;Modelo;Chamadas;Tokens'));
+check('CSV inclui a pauta sem rede', str_contains($csvCompleto->body, 'Sem rede informada;'));
+
+// --- CSS dos filtros, com par no escuro -----------------------------
+$cssApp = (string) file_get_contents(__DIR__ . '/../public/assets/app.css');
+check('CSS dos filtros define alvo de toque no celular', str_contains($cssApp, '.list-toolbar.client-toolbar')
+    && str_contains($cssApp, '.toolbar-filter select, .toolbar-submit { height: 38px; }'));
+check('CSS dos filtros tem par no escuro', str_contains($cssApp, 'html[data-theme="escuro"] .toolbar-filter select')
+    && str_contains($cssApp, 'html[data-theme="escuro"] .toolbar-count'));
+check('CSS dos filtros tem rótulo só para leitor de tela', str_contains($cssApp, '.sr-only'));
+$cssAprov = (string) file_get_contents(__DIR__ . '/../public/assets/approvals.css');
+check('CSS da busca de envio tem par no escuro', str_contains($cssAprov, 'html[data-theme="escuro"] .approval-send-tools'));
+$cssRel = (string) file_get_contents(__DIR__ . '/../public/assets/reports.css');
+check('CSS de rede sem aviso tem par no escuro', str_contains($cssRel, 'html[data-theme="escuro"] .report-network-row.is-unassigned'));
+
 echo "\n[72] Sintaxe de todos os arquivos PHP\n";
 $arquivosPhp = [];
 $iterador = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../app', FilesystemIterator::SKIP_DOTS));

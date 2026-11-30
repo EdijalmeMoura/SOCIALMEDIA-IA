@@ -46,9 +46,20 @@ final class ClientController
         }
         $empresa = (int) $usuario['company_id'];
 
+        $busca = trim((string) ($req->input('busca') ?? ''));
+        $busca = mb_substr($busca, 0, 80);
+        $status = (string) ($req->input('status') ?? '');
+        $status = in_array($status, ['active', 'inactive'], true) ? $status : '';
+        $clientes = $this->clients->forCompany($empresa, $busca, $status);
+
         return $this->render('clients/index', $req, [
-            'clientes' => $this->clients->forCompany($empresa),
+            'clientes' => $clientes,
             'resumo' => $this->clients->summary($empresa),
+            'busca' => $busca,
+            'status_filtro' => $status,
+            // Quantos ficaram de fora do filtro — a tela diz "mostrando X de Y"
+            // em vez de deixar a pessoa achando que o portfólio encolheu.
+            'total_filtrado' => count($clientes),
             'pode_editar' => $this->podeEditar($usuario),
             'pode_excluir' => $this->podeExcluir($usuario),
         ]);
