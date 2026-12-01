@@ -15,7 +15,7 @@ Port do produto para **PHP 8.0+ puro**, pensado para hospedagem compartilhada
 
 ## Baixar o pacote pronto
 
-**Última versão: [`php-v1.30`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.30)** — todos os módulos,
+**Última versão: [`php-v1.31`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.31)** — todos os módulos,
 incluindo Meta (conexões e publicação real) e IA com os modelos atuais da OpenAI.
 
 > **O pacote não está anexado como asset das releases** (o upload de binário
@@ -27,6 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
+| **v1.31** | **Cada Página Meta é a conta de um cliente**: em Conexões Meta a agência diz de quem é cada Página (vínculo por cliente, com auditoria) e o cartão passa a mostrar **foto do perfil, seguidores, curtidas e Instagram**. O **Testar conexão** aproveita para ler o retrato da conta no Graph, então o **Relatório ganhou a seção "Conta do cliente"** com perfil e **crescimento medido entre duas leituras reais** — sem comparação, a tela diz “primeira leitura”; campo que o Graph não devolve aparece como “—”, nunca zero; leitura anterior ao período é sinalizada | [php-v1.31](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.31) | [`SOCIALMEDIA-IA-php-v1.31.zip`](downloads/SOCIALMEDIA-IA-php-v1.31.zip) |
 | **v1.30** | **A lista da revisão do cliente, na mesma língua da tela de decisão**: a porta do portal deixa de ser grade de miniaturas recortadas em 4:3 com quatro caixas de número no topo. Agora abre com a saudação, **o que espera decisão vem primeiro** (com a contagem em destaque), cartões largos com **a peça inteira** (`contain`, sem corte), canal, **data prevista** (`datasDasArtes`, uma consulta para a lista toda) e um botão que diz o que acontece; os respondidos ficam em bloco próprio, a contagem vira uma linha de texto no fim e o vazio explica o que vai acontecer. No celular, cartão de uma coluna e letra maior | [php-v1.30](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.30) | [`SOCIALMEDIA-IA-php-v1.30.zip`](downloads/SOCIALMEDIA-IA-php-v1.30.zip) |
 | **v1.29** | **Aprovação do cliente, refeita para o celular**: `/portal/approvals/{id}` segue a composição da referência — saudação, faixa de etapas e um cartão de **quatro colunas** no desktop (peça · dados · decisão · resumo) com **uma coluna no celular**; decidir virou **dois cartões grandes** ("Aprovar" / "Solicitar ajustes") e **um botão de envio**, com contador de caracteres e exigência de motivo só no pedido de ajuste; **letra maior no celular que no desktop** (dados e legenda 16 px, botões 18 px, alvo 52 px); contraste medido nos dois temas; e nada de campanha, peças de campanha ou "publicado" inventados | [php-v1.29](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.29) | [`SOCIALMEDIA-IA-php-v1.29.zip`](downloads/SOCIALMEDIA-IA-php-v1.29.zip) |
 | **v1.28** | **Acabamento em todo o produto**: **nenhum CSS lê abaixo de 11 px** (eram 113 declarações entre 7 e 10 px no `app.css` e dezenas nos outros arquivos), **foco de teclado visível em tudo que é clicável** (approvals e reports não tinham nenhum), **alvos de 44 px no celular** e **"Pular para o conteúdo"** em toda tela — com teste que reprova qualquer fonte ilegível futura | [php-v1.28](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.28) | [`SOCIALMEDIA-IA-php-v1.28.zip`](downloads/SOCIALMEDIA-IA-php-v1.28.zip) |
@@ -88,6 +89,25 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 
 ### Descrição de cada módulo
 
+- **v1.31 — Cada Página Meta é a conta de um cliente (e o relatório mostra).**
+  Até aqui a Página conectada era da agência e ponto: o OAuth trazia todas as
+  Páginas do usuário e nenhuma sabia de quem era. Não existia "conta do
+  cliente" — e o relatório contava o que a agência produziu sem mostrar para
+  quem.
+  Agora, em **Conexões Meta**, cada Página tem um seletor de cliente (vínculo
+  auditado, só com clientes da própria agência) e o cartão mostra a **foto do
+  perfil**, **seguidores**, **curtidas** e os **seguidores do Instagram**
+  vinculado.
+  O **Testar conexão** passou a aproveitar a leitura para fotografar a conta no
+  Graph (schema 11: tabela `meta_page_snapshots`). É o que permite falar de
+  **crescimento sem inventar**: o relatório compara **duas leituras reais** e
+  mostra a data de cada uma. Sem a segunda leitura, a tela escreve "primeira
+  leitura"; campo que o Graph não devolve aparece como **"—"**, nunca zero; e
+  quando o retrato é anterior ao período, o cartão avisa em vez de parecer
+  atual.
+  A seção **"Conta do cliente"** no relatório respeita o filtro de cliente e o
+  de período, e diz com todas as letras que **não há coleta automática** — o
+  número é sempre o da última leitura que alguém fez.
 - **v1.30 — A lista de revisão do cliente, refeita na língua da decisão.**
   A porta de entrada do portal ainda era a tela antiga: quatro caixas de número
   no topo (aguardando, alterações, aprovados, total) e uma grade de cartões
