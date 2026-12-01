@@ -693,3 +693,62 @@ html[data-theme="escuro"] .meta-delta.is-none { color: #a9b1c9; }
 html[data-theme="escuro"] .meta-delta.is-up { color: #7fc9a2; }
 html[data-theme="escuro"] .meta-delta.is-down { color: #f3c3c0; }
 html[data-theme="escuro"] .meta-page-avatar.is-photo { border-color: #2b3346; background: #1b2230; }
+
+/* ==================================================================== *
+ * v1.31 — a conta do cliente no relatório.
+ *
+ * O relatório contava o que a agência produziu, mas não mostrava para quem:
+ * perfil e tamanho da audiência ficavam fora. Agora cada conta Meta vinculada
+ * aparece com foto, cliente, seguidores e a variação entre duas leituras REAIS
+ * do Graph — com a data de cada leitura à vista.
+ * ==================================================================== */
+.report-account-list { display: grid; gap: 12px; }
+.report-account {
+  border: 1px solid #eaeef6; border-radius: 10px; padding: 14px;
+  display: grid; gap: 12px; background: #fcfcfe;
+}
+.report-account-id { display: flex; align-items: center; gap: 10px; }
+.report-account-avatar {
+  width: 40px; height: 40px; border-radius: 50%; object-fit: cover;
+  border: 1px solid #e2e5ee; background: #f3f4f8; flex: 0 0 auto;
+}
+.report-account-avatar.is-letter {
+  display: grid; place-items: center; font: 800 17px Manrope, sans-serif; color: #4b5468;
+}
+.report-account-id b { font-size: 14px; color: #232a3b; display: block; line-height: 1.35; }
+.report-account-id small { font-size: 12px; color: #5f6675; }
+.report-account-numbers { display: flex; gap: 26px; flex-wrap: wrap; }
+.report-account-numbers > div { display: grid; gap: 1px; }
+.report-account-numbers small { font-size: 11px; color: #5f6675; letter-spacing: .02em; }
+.report-account-numbers b { font: 800 21px Manrope, sans-serif; letter-spacing: -.6px; color: #1d2433; }
+.report-delta { font-style: normal; font-size: 11px; font-weight: 700; }
+.report-delta.is-up { color: #2f7d52; }
+.report-delta.is-down { color: #96322f; }
+.report-delta.is-flat, .report-delta.is-none { color: #5f6675; font-weight: 600; }
+.report-account-when { margin: 0; font-size: 11px; color: #5f6675; line-height: 1.55; }
+.report-account-empty { margin: 0; font-size: 12px; color: #5f6675; line-height: 1.6; }
+.report-account-empty a, .report-accounts .report-note a { color: #4a58c4; font-weight: 700; }
+@media (max-width: 760px) {
+  .report-account { padding: 12px; }
+  .report-account-id b { font-size: 16px; }
+  .report-account-id small, .report-account-numbers small,
+  .report-delta, .report-account-when, .report-account-empty { font-size: 14px; }
+  .report-account-numbers { gap: 18px; }
+  .report-account-numbers b { font-size: 24px; }
+  .report-account-avatar { width: 48px; height: 48px; }
+}
+html[data-theme="escuro"] .report-account { background: #1b2230; border-color: #2b3346; }
+html[data-theme="escuro"] .report-account-id b,
+html[data-theme="escuro"] .report-account-numbers b { color: #eef1f9; }
+html[data-theme="escuro"] .report-account-id small,
+html[data-theme="escuro"] .report-account-numbers small,
+html[data-theme="escuro"] .report-account-when,
+html[data-theme="escuro"] .report-account-empty,
+html[data-theme="escuro"] .report-delta.is-flat,
+html[data-theme="escuro"] .report-delta.is-none { color: #a9b1c9; }
+html[data-theme="escuro"] .report-delta.is-up { color: #7fc9a2; }
+html[data-theme="escuro"] .report-delta.is-down { color: #f3c3c0; }
+html[data-theme="escuro"] .report-account-avatar { border-color: #2b3346; background: #232b3c; }
+html[data-theme="escuro"] .report-account-avatar.is-letter { color: #a9b1c9; }
+html[data-theme="escuro"] .report-account-empty a,
+html[data-theme="escuro"] .report-accounts .report-note a { color: #b3bcf6; }

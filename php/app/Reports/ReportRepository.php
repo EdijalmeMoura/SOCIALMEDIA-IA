@@ -40,6 +40,92 @@ final class ReportRepository
     }
 
     /**
+     * Contas Meta do cliente no relatório: perfil, último retrato e a
+     * comparação que o período permite.
+     *
+     * Regra que vale mais que o gráfico: **só existe número medido**. O Graph
+     * é lido quando alguém aperta "Testar conexão" nas Conexões Meta — não há
+     * coleta automática. Então:
+     *  - o retrato mais recente é o "hoje" da conta;
+     *  - o "antes" é a última leitura **até o fim do período** (ou até o
+     *    começo, quando o período é o recorte); se não houver, não há
+     *    comparação e a tela diz isso com a data da única leitura;
+     *  - quando o retrato mais recente é anterior ao período, a seção avisa
+     *    que o número é de antes — em vez de deixar parecer atual.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function contasMeta(int $companyId, ?int $clientId, string $inicio, string $fim, int $dias): array
+    {
+        $conexoes = $this->db->all(
+            'SELECT pc.id, pc.page_name, pc.page_id, pc.picture_url, pc.instagram_username, pc.instagram_user_id,
+                    c.company_name, c.trade_name
+               FROM meta_page_connections pc
+               LEFT JOIN clients c ON c.id = pc.client_id AND c.company_id = pc.company_id
+              WHERE pc.company_id = ?' . ($clientId !== null ? ' AND pc.client_id = ?' : '') . '
+              ORDER BY pc.page_name COLLATE NOCASE',
+            $clientId !== null ? [$companyId, $clientId] : [$companyId]
+        );
+
+        $contas = [];
+        foreach ($conexoes as $conexao) {
+            $atual = $this->db->one(
+                'SELECT captured_at, followers, fans, instagram_followers FROM meta_page_snapshots
+                  WHERE company_id = ? AND connection_id = ?
+                  ORDER BY id DESC LIMIT 1',
+                [$companyId, (int) $conexao['id']]
+            );
+            $contas[] = [
+                'conexao' => $conexao,
+                'atual' => $atual,
+                'antes' => $this->retratoAnterior($companyId, (int) $conexao['id'], $atual, $inicio, $fim),
+                'leituras' => (int) ($this->db->scalar(
+                    'SELECT COUNT(*) FROM meta_page_snapshots WHERE company_id = ? AND connection_id = ?',
+                    [$companyId, (int) $conexao['id']]
+                ) ?? 0),
+                'atrasado' => $atual !== null && (string) $atual['captured_at'] < $inicio . ' 00:00:00',
+            ];
+        }
+
+        return $contas;
+    }
+
+    /**
+     * A leitura anterior que serve de base para o período.
+     *
+     * Ordem de preferência: a última leitura antes do fim do período; se não
+     * houver nenhuma, a primeira leitura até o fim do período (para quem
+     * começou a medir dentro do recorte).
+     *
+     * @param array<string,mixed>|null $atual
+     * @return array<string,mixed>|null
+     */
+    private function retratoAnterior(int $companyId, int $connectionId, ?array $atual, string $inicio, string $fim): ?array
+    {
+        if ($atual === null) {
+            return null;
+        }
+        $antes = $this->db->one(
+            "SELECT captured_at, followers, fans, instagram_followers FROM meta_page_snapshots
+              WHERE company_id = ? AND connection_id = ? AND captured_at < ? AND id <> (
+                    SELECT id FROM meta_page_snapshots WHERE company_id = ? AND connection_id = ?
+                     ORDER BY id DESC LIMIT 1)
+              ORDER BY captured_at DESC, id DESC LIMIT 1",
+            [$companyId, $connectionId, $fim . ' 23:59:59', $companyId, $connectionId]
+        );
+        if ($antes !== null) {
+            return $antes;
+        }
+
+        return $this->db->one(
+            "SELECT captured_at, followers, fans, instagram_followers FROM meta_page_snapshots
+              WHERE company_id = ? AND connection_id = ? AND captured_at >= ?
+              ORDER BY captured_at ASC, id ASC LIMIT 1",
+            [$companyId, $connectionId, $inicio . ' 00:00:00']
+        );
+    }
+
+    /**
      * Intervalo padrão: do primeiro dia do mês corrente até hoje (UTC).
      *
      * @return array{0:string,1:string}

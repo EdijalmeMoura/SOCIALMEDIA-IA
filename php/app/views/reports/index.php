@@ -12,10 +12,25 @@
  * @var array<string,mixed> $relatorio
  * @var array<int,array<string,mixed>> $consumo
  * @var int $feed_total
+ * @var array<int,array<string,mixed>> $contas_meta
  * @var string|null $erro
  */
 $metricas = $relatorio['metrics'];
 $etiqueta = static fn (string $data): string => (string) \DateTimeImmutable::createFromFormat('!Y-m-d', $data, new \DateTimeZone('UTC'))->format('d/m/Y');
+// Número e variação das contas Meta. `null` é "não informado" e aparece como
+// "—"; variação sem duas leituras não aparece como +0.
+$numero = static fn (?int $valor): string => $valor === null ? '—' : number_format($valor, 0, ',', '.');
+$variacao = static function (?int $agora, ?int $antes): ?array {
+    if ($agora === null || $antes === null) {
+        return null;
+    }
+    $delta = $agora - $antes;
+
+    return [
+        'delta' => $delta,
+        'texto' => $delta === 0 ? 'sem mudança' : ($delta > 0 ? '+' : '−') . number_format(abs($delta), 0, ',', '.'),
+    ];
+};
 $consulta = '?start_date=' . rawurlencode($inicio) . '&end_date=' . rawurlencode($fim) . ($selecionado !== null ? '&client_id=' . (int) $selecionado['id'] : '');
 ob_start();
 ?>
@@ -135,6 +150,112 @@ ob_start();
     <?php endif; ?>
   </section>
 </div>
+
+<section class="panel report-panel report-accounts" id="contas">
+  <div class="report-panel-head">
+    <div>
+      <h2>Conta do cliente</h2>
+      <p>Perfil e tamanho da audiência nas contas Meta vinculadas — o número que o Graph devolveu na última leitura.</p>
+    </div>
+    <span class="report-chip"><?= count($contas_meta) ?> conta(s)</span>
+  </div>
+
+  <?php if ($contas_meta === []): ?>
+    <p class="report-note">
+      Nenhuma conta Meta vinculada<?= $selecionado !== null ? ' a este cliente' : '' ?>.
+      O vínculo é feito em <a href="<?= e($config->url('/meta')) ?>">Conexões Meta</a>, ligando cada Página ao seu cliente.
+    </p>
+  <?php else: ?>
+    <div class="report-account-list">
+      <?php foreach ($contas_meta as $conta): ?>
+        <?php
+          $conexaoConta = $conta['conexao'];
+          $atualConta = $conta['atual'];
+          $antesConta = $conta['antes'];
+          $segConta = $variacao(
+              isset($atualConta['followers']) ? (int) $atualConta['followers'] : null,
+              isset($antesConta['followers']) ? (int) $antesConta['followers'] : null
+          );
+          $curtidasConta = $variacao(
+              isset($atualConta['fans']) ? (int) $atualConta['fans'] : null,
+              isset($antesConta['fans']) ? (int) $antesConta['fans'] : null
+          );
+          $igConta = $variacao(
+              isset($atualConta['instagram_followers']) ? (int) $atualConta['instagram_followers'] : null,
+              isset($antesConta['instagram_followers']) ? (int) $antesConta['instagram_followers'] : null
+          );
+          $clienteConta = trim((string) ($conexaoConta['trade_name'] ?? '')) ?: trim((string) ($conexaoConta['company_name'] ?? ''));
+        ?>
+        <article class="report-account">
+          <div class="report-account-id">
+            <?php if (!empty($conexaoConta['picture_url'])): ?>
+              <img class="report-account-avatar" src="<?= e((string) $conexaoConta['picture_url']) ?>" alt="" loading="lazy" referrerpolicy="no-referrer">
+            <?php else: ?>
+              <span class="report-account-avatar is-letter" aria-hidden="true">f</span>
+            <?php endif; ?>
+            <div>
+              <b><?= e((string) $conexaoConta['page_name']) ?></b>
+              <small>
+                <?= $clienteConta !== '' ? e($clienteConta) : 'sem cliente vinculado' ?>
+                <?php if (!empty($conexaoConta['instagram_username'])): ?>
+                  · Instagram @<?= e((string) $conexaoConta['instagram_username']) ?>
+                <?php endif; ?>
+              </small>
+            </div>
+          </div>
+
+          <?php if ($atualConta === null): ?>
+            <p class="report-account-empty">
+              Sem leitura do Graph até agora. Abra <a href="<?= e($config->url('/meta')) ?>">Conexões Meta</a>
+              e use “Testar conexão” — é essa leitura que mede a conta.
+            </p>
+          <?php else: ?>
+            <div class="report-account-numbers">
+              <div>
+                <small>Seguidores</small>
+                <b><?= e($numero(isset($atualConta['followers']) ? (int) $atualConta['followers'] : null)) ?></b>
+                <em class="report-delta <?= $segConta === null ? 'is-none' : ((int) $segConta['delta'] > 0 ? 'is-up' : ((int) $segConta['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                  <?= $segConta === null ? 'sem base de comparação' : e($segConta['texto']) ?>
+                </em>
+              </div>
+              <div>
+                <small>Curtidas na Página</small>
+                <b><?= e($numero(isset($atualConta['fans']) ? (int) $atualConta['fans'] : null)) ?></b>
+                <em class="report-delta <?= $curtidasConta === null ? 'is-none' : ((int) $curtidasConta['delta'] > 0 ? 'is-up' : ((int) $curtidasConta['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                  <?= $curtidasConta === null ? 'sem base de comparação' : e($curtidasConta['texto']) ?>
+                </em>
+              </div>
+              <?php if (isset($atualConta['instagram_followers']) && $atualConta['instagram_followers'] !== null): ?>
+                <div>
+                  <small>Seguidores no Instagram</small>
+                  <b><?= e($numero((int) $atualConta['instagram_followers'])) ?></b>
+                  <em class="report-delta <?= $igConta === null ? 'is-none' : ((int) $igConta['delta'] > 0 ? 'is-up' : ((int) $igConta['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                    <?= $igConta === null ? 'sem base de comparação' : e($igConta['texto']) ?>
+                  </em>
+                </div>
+              <?php endif; ?>
+            </div>
+            <p class="report-account-when">
+              Leitura de <?= e(date('d/m/Y H:i', (int) strtotime((string) $atualConta['captured_at'] . ' UTC'))) ?> UTC
+              <?php if ($antesConta !== null): ?>
+                · comparado com <?= e(date('d/m/Y H:i', (int) strtotime((string) $antesConta['captured_at'] . ' UTC'))) ?> UTC
+              <?php else: ?>
+                · primeira leitura desta conta, ainda sem com o que comparar
+              <?php endif; ?>
+              <?php if ($conta['atrasado']): ?>
+                · <b>anterior ao período selecionado</b>
+              <?php endif; ?>
+            </p>
+          <?php endif; ?>
+        </article>
+      <?php endforeach; ?>
+    </div>
+    <p class="report-note">
+      A leitura do Graph acontece quando a agência usa “Testar conexão” — não há coleta automática.
+      Por isso o relatório mostra a data de cada leitura e nunca projeta números.
+    </p>
+  <?php endif; ?>
+</section>
 
 <section class="panel report-panel report-consumption">
   <div class="report-panel-head">

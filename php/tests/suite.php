@@ -3311,6 +3311,42 @@ if ($grafoFalso === '' || !str_starts_with($grafoFalso, 'http://127.0.0.1:')) {
     // A tela mostra a conta do cliente: perfil + números no cartão da Página.
     check('o cartão da Página mostra os números da conta', str_contains($telaCresceu->body, 'seguidores'));
 
+    // --- v1.31: a conta do cliente no relatório -----------------------
+    // O relatório contava o que a agência produziu e não mostrava para quem.
+    // A seção nova usa o retrato do Graph; sem leitura, ela não inventa número.
+    $repoRelatorio = new \Smia\Reports\ReportRepository($appMeta->db);
+    $logarMeta(1);
+    $relatorioContas = $appMeta->handle(requisicao('GET', '/reports'));
+    assertSame('relatório com a seção de contas responde 200', 200, $relatorioContas->status);
+    check('o relatório tem a seção Conta do cliente', str_contains($relatorioContas->body, 'Conta do cliente'));
+
+    $contasRelatorio = $repoRelatorio->contasMeta(1, null, '2020-01-01', '2030-12-31', 365);
+    check('a seção lista as contas Meta da agência', $contasRelatorio !== []);
+    $umaConta = $contasRelatorio[0];
+    check('cada conta traz a conexão e as leituras', isset($umaConta['conexao'], $umaConta['leituras']));
+    $logarMeta(1);
+    $relatorioComConta = $appMeta->handle(requisicao('GET', '/reports', [
+        'start_date' => '2020-01-01', 'end_date' => '2030-12-31',
+    ]));
+    check('o relatório mostra a conta do cliente', str_contains($relatorioComConta->body, (string) $umaConta['conexao']['page_name']),
+        'status ' . $relatorioComConta->status);
+    check('o relatório mostra a data da leitura do Graph', str_contains($relatorioComConta->body, 'Leitura de'));
+    check('o relatório avisa que não há coleta automática', str_contains($relatorioComConta->body, 'não há coleta automática'));
+    check('o relatório nunca projeta audiência', !str_contains($relatorioComConta->body, 'projeção de alcance'));
+
+    // Conta só com leituras antigas: o número é de antes do período e a tela diz.
+    $logarMeta(1);
+    $relatorioFuturo = $appMeta->handle(requisicao('GET', '/reports', [
+        'start_date' => '2031-01-01', 'end_date' => '2031-01-31',
+    ]));
+    check('leitura anterior ao período é sinalizada', str_contains($relatorioFuturo->body, 'anterior ao período selecionado'));
+
+    // Recorte por cliente continua valendo (cliente inexistente é 404).
+    $logarMeta(1);
+    $relatorioSemConta = $appMeta->handle(requisicao('GET', '/reports', ['client_id' => '9999']));
+    assertSame('cliente inexistente no relatório responde 404', 404, $relatorioSemConta->status);
+
+
     // Campo que o Graph não devolve vira "—": zero seria uma medição que
     // ninguém fez. A Página 2 tem os três campos nulos.
     $appMeta->db->run(

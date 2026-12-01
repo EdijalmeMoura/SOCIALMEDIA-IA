@@ -67,6 +67,13 @@ final class ReportController
             'relatorio' => $this->repo->resumo($empresa, $periodo['inicio'], $periodo['fim'], $clientId),
             'consumo' => $this->repo->consumoIa($empresa, $periodo['inicio'], $periodo['fim'], $clientId),
             'feed_total' => $this->repo->totalFeed($empresa, $clientId),
+            'contas_meta' => $this->repo->contasMeta(
+                $empresa,
+                $clientId,
+                $periodo['inicio'],
+                $periodo['fim'],
+                (int) ((strtotime($periodo['fim']) - strtotime($periodo['inicio'])) / 86400) + 1
+            ),
             'erro' => $erro,
         ]);
     }
