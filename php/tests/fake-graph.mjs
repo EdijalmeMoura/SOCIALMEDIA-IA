@@ -88,9 +88,31 @@ createServer(async (req, res) => {
   }
 
   // --- Página individual ----------------------------------------------
+  // O perfil responde só o que foi pedido em `fields`, como o Graph real.
+  // `followers_count` fica de fora de propósito: a Meta não devolve esse
+  // campo em todo cenário de permissão, e a tela precisa saber lidar com
+  // "não informado" em vez de inventar zero.
   if (req.method === 'GET' && caminho === '/PAGE-1') {
-    if (params.access_token === 'TOKEN-PAGINA-1') return json(res, { id: 'PAGE-1', name: 'Página Bravo' });
-    return json(res, { error: { message: 'Token inválido.', code: 190 } }, 400);
+    if (params.access_token !== 'TOKEN-PAGINA-1') {
+      return json(res, { error: { message: 'Token inválido.', code: 190 } }, 400);
+    }
+    const campos = String(params.fields || '').split(',');
+    const perfil = { id: 'PAGE-1', name: 'Página Bravo' };
+    if (campos.includes('followers_count')) perfil.followers_count = 12480;
+    if (campos.includes('fan_count')) perfil.fan_count = 11902;
+    if (String(params.fields || '').includes('picture')) perfil.picture = { data: { url: 'https://cdn.exemplo/bravo-avatar.png' } };
+    if (params.access_token === 'TOKEN-SEM-PERFIL') {
+      return json(res, { error: { message: 'Permissão insuficiente.', code: 200 } }, 403);
+    }
+
+    return json(res, perfil);
+  }
+  if (req.method === 'GET' && caminho === '/IG-1') {
+    if (params.access_token !== 'TOKEN-PAGINA-1') {
+      return json(res, { error: { message: 'Token inválido.', code: 190 } }, 400);
+    }
+
+    return json(res, { id: 'IG-1', username: 'bravo.fitness', followers_count: 8300 });
   }
   if (req.method === 'GET' && caminho === '/PAGE-2') {
     return json(res, { id: 'OUTRA-PAGINA', name: 'Outra' });

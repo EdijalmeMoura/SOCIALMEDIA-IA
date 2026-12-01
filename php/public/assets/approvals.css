@@ -643,3 +643,53 @@ html[data-theme="escuro"] .portal-tally b,
 html[data-theme="escuro"] .portal-card-pauta { color: #e4e8f5; }
 html[data-theme="escuro"] .portal-card-cta { color: #b3bcf6; }
 html[data-theme="escuro"] .portal-empty-mark { background: #1f3229; color: #7fc9a2; }
+
+/* ==================================================================== *
+ * v1.31 — conta do cliente nas Conexões Meta.
+ *
+ * A tela listava Páginas sem dizer de quem eram: o OAuth traz todas as
+ * Páginas do usuário e nenhuma sabia qual cliente representava. Agora cada
+ * linha mostra a foto do perfil, o cliente vinculado e o retrato da conta
+ * (seguidores, curtidas e Instagram) com a comparação entre leituras reais.
+ * ==================================================================== */
+.meta-page-avatar.is-photo {
+  width: 44px; height: 44px; border-radius: 50%; object-fit: cover;
+  border: 1px solid #e2e5ee; background: #f3f4f8;
+}
+.meta-client-tag { font-size: 12px; color: #5f6675; }
+.meta-client-tag b { color: #2b3244; }
+.meta-client-tag.is-unlinked { color: #8a5a10; background: #fdf3e3; border: 1px solid #f4e3c6; border-radius: 999px; padding: 3px 9px; display: inline-block; }
+
+.meta-profile { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 2px; }
+.meta-profile-stat { display: grid; gap: 1px; }
+.meta-profile-stat b { font: 800 19px Manrope, sans-serif; letter-spacing: -.5px; color: #1d2433; }
+.meta-profile-stat small { font-size: 11px; color: #5f6675; letter-spacing: .02em; }
+.meta-delta { font-style: normal; font-size: 11px; font-weight: 700; }
+.meta-delta.is-up { color: #2f7d52; }
+.meta-delta.is-down { color: #96322f; }
+.meta-delta.is-flat, .meta-delta.is-none { color: #5f6675; font-weight: 600; }
+.meta-profile-when { font-size: 11px; color: #5f6675; line-height: 1.5; display: block; }
+
+.meta-link-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.meta-link-form .field { font-size: 11px; }
+.meta-link-form select { height: 32px; font-size: 12px; min-width: 150px; }
+@media (max-width: 760px) {
+  .meta-client-tag { font-size: 14px; }
+  .meta-profile { gap: 14px; }
+  .meta-profile-stat b { font-size: 22px; }
+  .meta-profile-stat small, .meta-delta, .meta-profile-when { font-size: 13px; }
+  .meta-link-form { width: 100%; }
+  .meta-link-form .field, .meta-link-form select { width: 100%; font-size: 15px; height: 44px; }
+  .meta-page-avatar.is-photo { width: 52px; height: 52px; }
+}
+html[data-theme="escuro"] .meta-client-tag { color: #a9b1c9; }
+html[data-theme="escuro"] .meta-client-tag b { color: #e4e8f5; }
+html[data-theme="escuro"] .meta-client-tag.is-unlinked { background: #332a1c; border-color: #4a3b26; color: #f0cf9a; }
+html[data-theme="escuro"] .meta-profile-stat b { color: #eef1f9; }
+html[data-theme="escuro"] .meta-profile-stat small,
+html[data-theme="escuro"] .meta-profile-when,
+html[data-theme="escuro"] .meta-delta.is-flat,
+html[data-theme="escuro"] .meta-delta.is-none { color: #a9b1c9; }
+html[data-theme="escuro"] .meta-delta.is-up { color: #7fc9a2; }
+html[data-theme="escuro"] .meta-delta.is-down { color: #f3c3c0; }
+html[data-theme="escuro"] .meta-page-avatar.is-photo { border-color: #2b3346; background: #1b2230; }

@@ -3223,6 +3223,104 @@ if ($grafoFalso === '' || !str_starts_with($grafoFalso, 'http://127.0.0.1:')) {
     $conexaoBravo = (int) $appMeta->db->scalar("SELECT id FROM meta_page_connections WHERE page_id = 'PAGE-1'");
     $conexaoSegunda = (int) $appMeta->db->scalar("SELECT id FROM meta_page_connections WHERE page_id = 'PAGE-2'");
 
+    // --- v1.31: a conta do cliente e o retrato do perfil ---------------
+    echo "\n[98] v1.31: Conexões Meta viram contas de cliente, com perfil\n";
+
+    $logarMeta(1);
+    $metaCliente = $appMeta->handle(requisicao('GET', '/meta'));
+    assertSame('tela de conexões responde 200', 200, $metaCliente->status);
+    check('a tela pede o cliente de cada Página', str_contains($metaCliente->body, 'Cliente desta conta'));
+    check('Página recém-conectada aparece sem vínculo', str_contains($metaCliente->body, 'Ainda sem cliente vinculado'));
+
+    // Cliente de OUTRA agência não pode ser vinculado.
+    $clienteAlheio = (int) $appMeta->db->scalar('SELECT id FROM clients WHERE company_id = 2 LIMIT 1');
+    if ($clienteAlheio > 0) {
+        $logarMeta(1);
+        $vinculoAlheio = $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/cliente', [
+            'csrf_token' => $appMeta->session->csrfToken(), 'client_id' => (string) $clienteAlheio,
+        ]));
+        assertSame('vincular cliente de outra agência redireciona com erro', 302, $vinculoAlheio->status);
+        check('recusa nomeia o problema', str_contains(rawurldecode((string) $vinculoAlheio->header('Location')), 'desta agência'));
+        assertSame('nada foi vinculado', null, $appMeta->db->scalar('SELECT client_id FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+    }
+
+    // Sem CSRF não vincula.
+    $logarMeta(1);
+    $semCsrfVinculo = $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/cliente', [
+        'csrf_token' => 'x', 'client_id' => (string) $clienteAlheio,
+    ]));
+    assertSame('vincular sem CSRF não grava', null, $appMeta->db->scalar('SELECT client_id FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+
+    // Vínculo válido.
+    $clienteDaCasa = (int) $appMeta->db->scalar('SELECT id FROM clients WHERE company_id = 1 LIMIT 1');
+    $logarMeta(1);
+    $vinculou = $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/cliente', [
+        'csrf_token' => $appMeta->session->csrfToken(), 'client_id' => (string) $clienteDaCasa,
+    ]));
+    assertSame('vincular Página ao cliente redireciona', 302, $vinculou->status);
+    check('redirect avisa do vínculo', str_contains((string) $vinculou->header('Location'), 'linked=1'));
+    assertSame('vínculo gravado', $clienteDaCasa, (int) $appMeta->db->scalar('SELECT client_id FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+    assertSame('vínculo auditado', 'meta.linked', $appMeta->db->scalar("SELECT action FROM audit_log WHERE action LIKE 'meta.linked%' ORDER BY id DESC LIMIT 1"));
+    $logarMeta(1);
+    $telaVinculada = $appMeta->handle(requisicao('GET', '/meta'));
+    check('a tela mostra de qual cliente é a conta', str_contains($telaVinculada->body, 'Conta de <b>'));
+
+    // Desvincular volta para "sem cliente" sem apagar a conexão.
+    $logarMeta(1);
+    $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/cliente', [
+        'csrf_token' => $appMeta->session->csrfToken(), 'client_id' => '',
+    ]));
+    assertSame('desvincular mantém a Página conectada', 1, (int) $appMeta->db->scalar('SELECT COUNT(*) FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+    assertSame('desvincular limpa o cliente', null, $appMeta->db->scalar('SELECT client_id FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+
+    // --- retrato do perfil ---------------------------------------------
+    // O teste de conexão agora também fotografa a conta. followers_count
+    // ausente (como no Graph real sem permissão) vira null, nunca zero.
+    $appMeta->db->run('DELETE FROM meta_page_snapshots WHERE connection_id = ?', [$conexaoBravo]);
+    $logarMeta(1);
+    $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/test', ['csrf_token' => $appMeta->session->csrfToken()]));
+    $retratoUm = $appMeta->db->one('SELECT * FROM meta_page_snapshots WHERE connection_id = ? ORDER BY id DESC LIMIT 1', [$conexaoBravo]);
+    check('testar conexão registra o retrato da conta', $retratoUm !== null);
+    assertSame('curtidas da Página foram lidas', 11902, (int) ($retratoUm['fans'] ?? 0));
+    assertSame('seguidores da Página foram lidos', 12480, (int) ($retratoUm['followers'] ?? 0));
+    assertSame('seguidores do Instagram vinculado foram lidos', 8300, (int) ($retratoUm['instagram_followers'] ?? 0));
+    assertSame('foto do perfil fica em cache na conexão', 'https://cdn.exemplo/bravo-avatar.png', $appMeta->db->scalar('SELECT picture_url FROM meta_page_connections WHERE id = ?', [$conexaoBravo]));
+
+    // Segunda leitura com a MESMA informação não é "crescimento zero".
+    $logarMeta(1);
+    $appMeta->handle(requisicao('POST', '/meta/' . $conexaoBravo . '/test', ['csrf_token' => $appMeta->session->csrfToken()]));
+    $logarMeta(1);
+    $telaRetrato = $appMeta->handle(requisicao('GET', '/meta'));
+    check('a tela mostra seguidores como "sem comparação" quando não há duas leituras diferentes',
+        str_contains($telaRetrato->body, 'sem comparação'));
+    check('a tela nunca escreve variação inventada', !str_contains($telaRetrato->body, '+0'));
+
+    // Terceira leitura com número maior: aí sim existe crescimento.
+    $appMeta->db->run(
+        'INSERT INTO meta_page_snapshots (company_id, connection_id, followers, fans, instagram_followers) VALUES (1, ?, 12530, 11902, 8300)',
+        [$conexaoBravo]
+    );
+    $logarMeta(1);
+    $telaCresceu = $appMeta->handle(requisicao('GET', '/meta'));
+    check('crescimento aparece quando há duas leituras diferentes', str_contains($telaCresceu->body, '+50'));
+    check('a comparação diz com que data está sendo comparada', str_contains($telaCresceu->body, 'comparação com'));
+    check('todo retrato fica na agência da conexão', (int) $appMeta->db->scalar(
+        'SELECT COUNT(*) FROM meta_page_snapshots WHERE connection_id = ? AND company_id = 1', [$conexaoBravo]
+    ) === (int) $appMeta->db->scalar('SELECT COUNT(*) FROM meta_page_snapshots WHERE connection_id = ?', [$conexaoBravo]));
+
+    // A tela mostra a conta do cliente: perfil + números no cartão da Página.
+    check('o cartão da Página mostra os números da conta', str_contains($telaCresceu->body, 'seguidores'));
+
+    // Campo que o Graph não devolve vira "—": zero seria uma medição que
+    // ninguém fez. A Página 2 tem os três campos nulos.
+    $appMeta->db->run(
+        'INSERT INTO meta_page_snapshots (company_id, connection_id, followers, fans, instagram_followers) VALUES (1, ?, NULL, NULL, NULL)',
+        [$conexaoSegunda]
+    );
+    $logarMeta(1);
+    $telaSemNumero = $appMeta->handle(requisicao('GET', '/meta'));
+    check('campo não informado aparece como "—"', str_contains($telaSemNumero->body, '<b>—</b>'));
+
     // A tela mostra o botão só com horário vencido.
     $futuroMeta = $criarCiclo('Facebook', 'Legenda ainda no futuro', -1440);
     $logarMeta(1);
@@ -5941,7 +6039,14 @@ if (preg_match('#\.portal-card-thumb img\s*\{[^}]*\}#', $cssLista, $achadoCartao
     $blocoCartaoImg = (string) $achadoCartao[0];
 }
 check('a imagem do cartão mostra a peça inteira, sem recorte', str_contains($blocoCartaoImg, 'object-fit: contain'));
-check('nenhum cartão da lista usa recorte', !str_contains($cssLista, 'object-fit: cover'));
+$regrasCartao = [];
+preg_match_all('/([^{}]+)\{([^{}]*)\}/', $cssLista, $todasRegras, PREG_SET_ORDER);
+foreach ($todasRegras as $regraLista) {
+    if (str_contains($regraLista[1], '.portal-card') && str_contains($regraLista[2], 'object-fit: cover')) {
+        $regrasCartao[] = trim($regraLista[1]);
+    }
+}
+check('nenhum cartão da lista usa recorte', $regrasCartao === [], implode(', ', $regrasCartao));
 
 // --- data prevista vem do banco, não do layout ----------------------
 $cartaoPauta = $app->db->one(

@@ -14,6 +14,8 @@
  * @var string|null $midia_erro
  * @var array<int,array<string,mixed>> $conexoes
  * @var array<string,mixed> $evidencias
+ * @var array<int,array<string,mixed>> $clientes
+ * @var array<int,array{atual:array<string,mixed>|null,anterior:array<string,mixed>|null,leituras:int}> $retratos
  * @var bool $sessao_segura
  * @var array<int,string> $escopos
  * @var string|null $aviso
@@ -32,6 +34,26 @@ $ultimoInstagram = $evidencias['ultimo_instagram'] ?? null;
 $ultimaLeitura = $evidencias['ultima_leitura'] ?? null;
 $ultimoTls = $evidencias['ultimo_tls'] ?? null;
 $ultimaMidia = $evidencias['ultima_midia'] ?? null;
+
+// Número de seguidor com separador brasileiro: "12.480", não "12480".
+$numero = static fn (?int $valor): string => $valor === null ? '—' : number_format($valor, 0, ',', '.');
+/**
+ * Variação entre duas leituras reais do Graph.
+ *
+ * Devolve null quando não há as duas leituras — e a tela diz "sem comparação"
+ * em vez de mostrar "+0". Zero seria uma afirmação que ninguém mediu.
+ */
+$variacao = static function (?int $agora, ?int $antes): ?array {
+    if ($agora === null || $antes === null) {
+        return null;
+    }
+    $delta = $agora - $antes;
+    if ($delta === 0) {
+        return ['delta' => 0, 'texto' => 'sem mudança'];
+    }
+
+    return ['delta' => $delta, 'texto' => ($delta > 0 ? '+' : '−') . number_format(abs($delta), 0, ',', '.')];
+};
 ob_start();
 ?>
 <div class="page-head meta-head">
@@ -182,7 +204,7 @@ ob_start();
   </aside>
 </div>
 
-<section class="panel meta-pages">
+<section class="panel meta-pages" id="paginas">
   <div class="panel-heading">
     <div>
       <h3>Páginas conectadas</h3>
@@ -200,11 +222,64 @@ ob_start();
   <?php else: ?>
     <div class="meta-page-list">
       <?php foreach ($conexoes as $conexao): ?>
+        <?php
+          $retrato = $retratos[(int) $conexao['id']] ?? ['atual' => null, 'anterior' => null, 'leituras' => 0];
+          $agora = $retrato['atual'];
+          $antes = $retrato['anterior'];
+          $varSeguidores = $variacao(isset($agora['followers']) ? (int) $agora['followers'] : null, isset($antes['followers']) ? (int) $antes['followers'] : null);
+          $varCurtidas = $variacao(isset($agora['fans']) ? (int) $agora['fans'] : null, isset($antes['fans']) ? (int) $antes['fans'] : null);
+          $varInstagram = $variacao(isset($agora['instagram_followers']) ? (int) $agora['instagram_followers'] : null, isset($antes['instagram_followers']) ? (int) $antes['instagram_followers'] : null);
+          $nomeCliente = trim((string) ($conexao['client_trade_name'] ?? '')) ?: trim((string) ($conexao['client_company_name'] ?? ''));
+        ?>
         <article class="meta-page-row">
-          <span class="meta-page-avatar">f</span>
+          <?php if (!empty($conexao['picture_url'])): ?>
+            <?php /* Foto do CDN da Meta; se a URL expirou, o onerror cai no avatar. */ ?>
+            <img class="meta-page-avatar is-photo" src="<?= e((string) $conexao['picture_url']) ?>" alt=""
+                 loading="lazy" referrerpolicy="no-referrer"
+                 onerror="this.classList.remove('is-photo');this.replaceWith(Object.assign(document.createElement('span'),{className:'meta-page-avatar',textContent:'f'}))">
+          <?php else: ?>
+            <span class="meta-page-avatar">f</span>
+          <?php endif; ?>
           <div class="meta-page-copy">
             <b><?= e((string) $conexao['page_name']) ?></b>
             <small>Página ID <?= e((string) $conexao['page_id']) ?> · conectada <?= e((string) $conexao['connected_at']) ?></small>
+            <?php if ($nomeCliente !== ''): ?>
+              <small class="meta-client-tag">Conta de <b><?= e($nomeCliente) ?></b></small>
+            <?php else: ?>
+              <small class="meta-client-tag is-unlinked">Ainda sem cliente vinculado</small>
+            <?php endif; ?>
+            <?php if ($agora !== null): ?>
+              <div class="meta-profile">
+                <span class="meta-profile-stat">
+                  <b><?= e($numero(isset($agora['followers']) ? (int) $agora['followers'] : null)) ?></b>
+                  <small>seguidores</small>
+                  <em class="meta-delta <?= $varSeguidores === null ? 'is-none' : ((int) $varSeguidores['delta'] > 0 ? 'is-up' : ((int) $varSeguidores['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                    <?= $varSeguidores === null ? 'sem comparação' : e($varSeguidores['texto']) ?>
+                  </em>
+                </span>
+                <span class="meta-profile-stat">
+                  <b><?= e($numero(isset($agora['fans']) ? (int) $agora['fans'] : null)) ?></b>
+                  <small>curtidas na Página</small>
+                  <em class="meta-delta <?= $varCurtidas === null ? 'is-none' : ((int) $varCurtidas['delta'] > 0 ? 'is-up' : ((int) $varCurtidas['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                    <?= $varCurtidas === null ? 'sem comparação' : e($varCurtidas['texto']) ?>
+                  </em>
+                </span>
+                <?php if (isset($agora['instagram_followers']) && $agora['instagram_followers'] !== null): ?>
+                  <span class="meta-profile-stat">
+                    <b><?= e($numero((int) $agora['instagram_followers'])) ?></b>
+                    <small>seguidores no Instagram</small>
+                    <em class="meta-delta <?= $varInstagram === null ? 'is-none' : ((int) $varInstagram['delta'] > 0 ? 'is-up' : ((int) $varInstagram['delta'] < 0 ? 'is-down' : 'is-flat')) ?>">
+                      <?= $varInstagram === null ? 'sem comparação' : e($varInstagram['texto']) ?>
+                    </em>
+                  </span>
+                <?php endif; ?>
+              </div>
+              <small class="meta-profile-when">
+                Retrato de <?= e(date('d/m/Y H:i', (int) strtotime((string) $agora['captured_at'] . ' UTC'))) ?> UTC ·
+                <?= (int) $retrato['leituras'] ?> leitura(s) registrada(s)
+                <?= $antes !== null ? ' · comparação com ' . e(date('d/m/Y', (int) strtotime((string) $antes['captured_at'] . ' UTC'))) : '' ?>
+              </small>
+            <?php endif; ?>
             <small class="meta-token token-<?= e((string) $conexao['token_expiry_status']) ?>">
               <?php if ($conexao['token_expiry_status'] === 'future'): ?>
                 Prazo registrado do token OAuth: <?= e((string) $conexao['token_expiry_utc']) ?> UTC
@@ -248,6 +323,20 @@ ob_start();
           </div>
 
           <div class="meta-page-actions">
+            <form method="post" action="<?= e($config->url('/meta/' . (int) $conexao['id'] . '/cliente')) ?>" class="meta-link-form">
+              <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+              <label class="field">Cliente desta conta
+                <select name="client_id">
+                  <option value="">— sem vínculo —</option>
+                  <?php foreach ($clientes as $clienteItem): ?>
+                    <option value="<?= (int) $clienteItem['id'] ?>" <?= (int) ($conexao['client_id'] ?? 0) === (int) $clienteItem['id'] ? 'selected' : '' ?>>
+                      <?= e(trim((string) ($clienteItem['trade_name'] ?? '')) ?: (string) $clienteItem['company_name']) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </label>
+              <button class="button outline small-button" type="submit">Vincular</button>
+            </form>
             <?php if ($configurada): ?>
               <form method="post" action="<?= e($config->url('/meta/' . (int) $conexao['id'] . '/test')) ?>">
                 <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
