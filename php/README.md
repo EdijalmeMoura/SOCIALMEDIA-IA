@@ -15,7 +15,7 @@ Port do produto para **PHP 8.0+ puro**, pensado para hospedagem compartilhada
 
 ## Baixar o pacote pronto
 
-**Última versão: [`php-v1.29`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.29)** — todos os módulos,
+**Última versão: [`php-v1.30`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.30)** — todos os módulos,
 incluindo Meta (conexões e publicação real) e IA com os modelos atuais da OpenAI.
 
 > **O pacote não está anexado como asset das releases** (o upload de binário
@@ -27,6 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
+| **v1.30** | **A lista da revisão do cliente, na mesma língua da tela de decisão**: a porta do portal deixa de ser grade de miniaturas recortadas em 4:3 com quatro caixas de número no topo. Agora abre com a saudação, **o que espera decisão vem primeiro** (com a contagem em destaque), cartões largos com **a peça inteira** (`contain`, sem corte), canal, **data prevista** (`datasDasArtes`, uma consulta para a lista toda) e um botão que diz o que acontece; os respondidos ficam em bloco próprio, a contagem vira uma linha de texto no fim e o vazio explica o que vai acontecer. No celular, cartão de uma coluna e letra maior | [php-v1.30](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.30) | [`SOCIALMEDIA-IA-php-v1.30.zip`](downloads/SOCIALMEDIA-IA-php-v1.30.zip) |
 | **v1.29** | **Aprovação do cliente, refeita para o celular**: `/portal/approvals/{id}` segue a composição da referência — saudação, faixa de etapas e um cartão de **quatro colunas** no desktop (peça · dados · decisão · resumo) com **uma coluna no celular**; decidir virou **dois cartões grandes** ("Aprovar" / "Solicitar ajustes") e **um botão de envio**, com contador de caracteres e exigência de motivo só no pedido de ajuste; **letra maior no celular que no desktop** (dados e legenda 16 px, botões 18 px, alvo 52 px); contraste medido nos dois temas; e nada de campanha, peças de campanha ou "publicado" inventados | [php-v1.29](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.29) | [`SOCIALMEDIA-IA-php-v1.29.zip`](downloads/SOCIALMEDIA-IA-php-v1.29.zip) |
 | **v1.28** | **Acabamento em todo o produto**: **nenhum CSS lê abaixo de 11 px** (eram 113 declarações entre 7 e 10 px no `app.css` e dezenas nos outros arquivos), **foco de teclado visível em tudo que é clicável** (approvals e reports não tinham nenhum), **alvos de 44 px no celular** e **"Pular para o conteúdo"** em toda tela — com teste que reprova qualquer fonte ilegível futura | [php-v1.28](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.28) | [`SOCIALMEDIA-IA-php-v1.28.zip`](downloads/SOCIALMEDIA-IA-php-v1.28.zip) |
 | **v1.27** | **As quatro telas que faltavam**: **Clientes** com busca e status **no servidor** (o filtro era só JS e sumia ao recarregar), **Planejamento** com busca, marca e ordem nos calendários, **Aprovações** com busca e limite na lista de envio (despejava todas as pautas numa coluna de rádio) e **Relatórios** com data em pt-BR, a linha "sem rede informada" na tabela e o CSV levando rede e consumo de IA | [php-v1.27](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27) | [`SOCIALMEDIA-IA-php-v1.27.zip`](downloads/SOCIALMEDIA-IA-php-v1.27.zip) |
@@ -87,6 +88,23 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 
 ### Descrição de cada módulo
 
+- **v1.30 — A lista de revisão do cliente, refeita na língua da decisão.**
+  A porta de entrada do portal ainda era a tela antiga: quatro caixas de número
+  no topo (aguardando, alterações, aprovados, total) e uma grade de cartões
+  pequenos, com a **arte cortada em 4:3** — o texto desenhado pelo estúdio
+  aparecia mutilado. "Quantos aprovados" não muda decisão nenhuma, e a data de
+  ir ao ar não existia no cartão.
+  Agora a lista abre com a saudação e **o que espera decisão vem primeiro**,
+  com a contagem em destaque e uma linha explicando que decidir são dois
+  botões. Cada cartão mostra **a peça inteira** (sem recorte), o canal (quando a
+  arte tem rede), a **data prevista** e um botão que diz o que acontece — "Ver a
+  arte e decidir" ou "Ler a pauta e decidir". Os já respondidos ficam num bloco
+  próprio, menor, com "Abrir o histórico".
+  A contagem saiu do topo e virou **uma linha de texto no fim**; o estado vazio
+  agora distingue "nunca recebi nada" de "já respondi tudo"; e o texto do portal
+  parou de escrever "(s)" — é "1 comentário", "2 comentários".
+  A data prevista de até 60 revisões sai em **uma consulta** (`datasDasArtes`),
+  com a mesma regra do detalhe: arte ligada a mais de uma pauta não mostra data.
 - **v1.29 — A tela de aprovação, na altura de quem só quer decidir.**
   Quem abre o portal é o cliente da agência, muitas vezes no celular, sem
   conhecer o vocabulário do produto. A tela antiga era uma lista: arte, textos,
