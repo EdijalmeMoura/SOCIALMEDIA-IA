@@ -335,7 +335,7 @@ ob_start();
         </div>
         <div>
           <dt>Aguardando você</dt>
-          <dd><?= (int) $pendentes_cliente ?> de <?= (int) $total_cliente ?> conteúdo(s)</dd>
+          <dd><?= (int) $pendentes_cliente ?> de <?= (int) $total_cliente ?> <?= (int) $total_cliente === 1 ? 'conteúdo' : 'conteúdos' ?></dd>
         </div>
       </dl>
       <?php if ($rede !== ''): ?>

@@ -122,7 +122,7 @@ ob_start();
                 Mostrando todas as <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?>.
                 <a href="<?= e($urlEnvio([])) ?>">Voltar às 8 mais próximas</a>
               <?php elseif ($haMaisEnvio): ?>
-                <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?> conteúdo(s) para enviar.
+                <?= (int) $disponiveis['artes'] + (int) $disponiveis['pautas'] ?> <?= ((int) $disponiveis['artes'] + (int) $disponiveis['pautas']) === 1 ? 'conteúdo' : 'conteúdos' ?> para enviar.
                 <a href="<?= e($urlEnvio(['fontes' => 'todas'])) ?>">Ver todas</a>
               <?php endif; ?>
             </p>

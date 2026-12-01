@@ -5980,6 +5980,8 @@ $app->session->put('portal_user_id', (int) $contaPortal['id']);
 $listaVazia = $app->handle(requisicao('GET', '/portal/approvals'));
 check('sem pendências a lista explica o que acontece', str_contains($listaVazia->body, 'Tudo em dia por aqui'));
 check('sem pendências não existe botão de decidir', !str_contains($listaVazia->body, 'esperando você'));
+check('texto de cliente não usa plural forçado "(s)"',
+    !str_contains($listaMista->body, '(s)') && !str_contains($telaNova->body, '(s)'));
 $app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
 
 // --- CSS e contraste ------------------------------------------------

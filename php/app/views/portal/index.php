@@ -29,6 +29,11 @@ $statusRotulos = [
 $nomeMarca = trim((string) ($conta['trade_name'] ?? '')) ?: (string) $conta['company_name'];
 $primeiroNome = trim(explode(' ', trim((string) $conta['name']))[0]);
 
+// Texto de cliente não leva "(s)": ou é singular, ou é plural.
+$plural = static fn (int $quantos, string $singular, string $muitos): string => $quantos === 1
+    ? $quantos . ' ' . $singular
+    : $quantos . ' ' . $muitos;
+
 $diasSemana = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 $dataCurta = static function (string $iso) use ($diasSemana): string {
     $carimbo = strtotime($iso);
@@ -115,7 +120,7 @@ ob_start();
                     <?php endif; ?>
                   </span>
                   <?php if ((int) $item['comment_count'] > 0): ?>
-                    <span><?= (int) $item['comment_count'] ?> comentário(s)</span>
+                    <span><?= e($plural((int) $item['comment_count'], 'comentário', 'comentários')) ?></span>
                   <?php endif; ?>
                 </span>
 
@@ -130,12 +135,18 @@ ob_start();
       </ul>
     </section>
   <?php else: ?>
+    <?php $jaRecebeu = (int) $contagem['total'] > 0; ?>
     <section class="panel portal-empty">
       <div class="portal-empty-mark" aria-hidden="true">✓</div>
-      <h2>Tudo em dia por aqui</h2>
+      <h2><?= $jaRecebeu ? 'Tudo em dia por aqui' : 'Nada para revisar ainda' ?></h2>
       <p>
-        Você respondeu todos os conteúdos enviados até agora. Quando a agência mandar
-        uma peça nova, ela aparece nesta página e você recebe um aviso.
+        <?php if ($jaRecebeu): ?>
+          Você respondeu todos os conteúdos enviados até agora. Quando a agência mandar
+          uma peça nova, ela aparece nesta página e você recebe um aviso.
+        <?php else: ?>
+          Assim que a agência enviar o primeiro conteúdo para o seu aval, ele aparece
+          nesta página — com a peça inteira e os botões de decisão.
+        <?php endif; ?>
       </p>
     </section>
   <?php endif; ?>
@@ -196,10 +207,10 @@ ob_start();
 
   <?php if ($contagem['total'] > 0): ?>
     <p class="portal-tally">
-      No total: <b><?= (int) $contagem['pending'] ?></b> aguardando você ·
-      <b><?= (int) $contagem['approved'] ?></b> aprovado(s) ·
-      <b><?= (int) $contagem['changes_requested'] ?></b> com alterações pedidas<?php if ($contagem['rejected'] > 0): ?> ·
-      <b><?= (int) $contagem['rejected'] ?></b> rejeitado(s)<?php endif; ?>.
+      No total: <b><?= e($plural((int) $contagem['pending'], 'aguardando você', 'aguardando você')) ?></b> ·
+      <b><?= e($plural((int) $contagem['approved'], 'aprovado', 'aprovados')) ?></b> ·
+      <b><?= e($plural((int) $contagem['changes_requested'], 'com alterações pedidas', 'com alterações pedidas')) ?></b><?php if ($contagem['rejected'] > 0): ?> ·
+      <b><?= e($plural((int) $contagem['rejected'], 'rejeitado', 'rejeitados')) ?></b><?php endif; ?>.
     </p>
   <?php endif; ?>
 
