@@ -23,7 +23,7 @@ namespace Smia\Database;
  */
 final class Schema
 {
-    public const VERSAO = 10;
+    public const VERSAO = 11;
 
     public static function migrate(Database $db): void
     {
@@ -514,6 +514,34 @@ SQL);
         // Índice por execução (e não no SQL inicial): a tabela posts já
         // existe em quem instalou antes desta versão.
         $db->pdo()->exec('CREATE INDEX IF NOT EXISTS idx_posts_creative ON posts(creative_id)');
+
+        // --- v11: a Página do Meta pertence a um cliente ----------------
+        // Até aqui a Página conectada era da agência e ponto: o OAuth trazia
+        // todas as Páginas do usuário e nenhuma sabia de quem era. Sem esse
+        // vínculo não existe "conta do cliente" — nem relatório por conta.
+        // NULL = Página ainda não vinculada (quem já conectou não perde nada).
+        self::addColumn($db, 'meta_page_connections', 'client_id', 'INTEGER REFERENCES clients(id) ON DELETE SET NULL');
+        $db->pdo()->exec('CREATE INDEX IF NOT EXISTS idx_meta_connections_client ON meta_page_connections(company_id, client_id)');
+        // A foto do perfil é o que o relatório mostra para reconhecer a conta.
+        // Fica em cache porque a URL do CDN da Meta expira; quem atualiza é o
+        // "Testar conexão".
+        self::addColumn($db, 'meta_page_connections', 'picture_url', 'TEXT');
+        // Retrato da conta a cada leitura do Graph: seguidores e curtidas da
+        // Página, seguidores do Instagram. É a ÚNICA forma honesta de falar de
+        // crescimento — comparar duas datas que o Graph devolveu, nunca estimar.
+        $db->pdo()->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS meta_page_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    connection_id INTEGER NOT NULL REFERENCES meta_page_connections(id) ON DELETE CASCADE,
+    captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    followers INTEGER,
+    fans INTEGER,
+    instagram_followers INTEGER,
+    source TEXT NOT NULL DEFAULT 'graph'
+);
+CREATE INDEX IF NOT EXISTS idx_meta_snapshots_conn ON meta_page_snapshots(company_id, connection_id, captured_at);
+SQL);
 
         // --- v9: configurações da agência ------------------------------
         // Dados que a agência assina embaixo (razão social, CNPJ, contato) e
