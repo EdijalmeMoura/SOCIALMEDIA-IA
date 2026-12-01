@@ -6,6 +6,7 @@ namespace Smia\Approvals;
 
 use Smia\Database\Database;
 use Smia\Studio\Layout;
+use Smia\Studio\StudioGenerator;
 
 /**
  * Aprovações: envio para revisão, retorno do cliente e histórico.
@@ -272,10 +273,21 @@ final class ApprovalRepository
     {
         if ($tipo === 'creative') {
             $conteudo = json_decode((string) ($fonte['content_json'] ?? ''), true);
+            // A arte guarda a rede como chave do estúdio ('instagram'); a tela
+            // mostra o rótulo. Redes novas já gravadas seguem funcionando
+            // porque a chave desconhecida só perde o rótulo bonito.
+            $chaveRede = (string) ($fonte['network'] ?? '');
+            $redeArte = StudioGenerator::REDES[$chaveRede]['label'] ?? ucfirst($chaveRede);
+            if ($chaveRede === 'generico') {
+                // "Sem rede definida" é o rótulo do estúdio, não um canal: a
+                // tela prefere não mostrar nada a mostrar um canal inventado.
+                $redeArte = '';
+            }
 
             return [
                 'type' => 'creative',
                 'title' => (string) $fonte['subject'],
+                'network' => $redeArte,
                 'format' => Layout::rotulo((string) $fonte['format_key']),
                 'width' => (int) $fonte['canvas_width'],
                 'height' => (int) $fonte['canvas_height'],

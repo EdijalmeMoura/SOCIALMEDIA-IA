@@ -10,7 +10,9 @@
  * @var \\Smia\\Support\\Config $config
  * @var array<string,mixed>|null $conta
  * @var string|null $csrf
+ * @var bool $wide telas de trabalho (a de decisão) podem passar de 1140px
  */
+$wide = $wide ?? false;
 ob_start();
 ?>
 <!doctype html>
@@ -41,7 +43,7 @@ ob_start();
     </div>
   <?php endif; ?>
 </header>
-<main class="portal-content">
+<main class="portal-content<?= $wide ? ' is-wide' : '' ?>">
 <?= $content ?>
 </main>
 <footer class="portal-footer">

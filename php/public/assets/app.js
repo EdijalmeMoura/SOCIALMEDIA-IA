@@ -158,13 +158,58 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* --- Portal: pedir ajustes e copiar a legenda ---------------------
+  /* --- Portal: decisão de uma tela só -------------------------------
    *
-   * "Pedir ajustes" é o único botão de decisão que precisa de texto: em vez
-   * de mostrar a caixa sempre aberta (que assusta e ocupa a tela no celular),
-   * ele abre o campo com o foco dentro. "Rejeitar" fica escondido atrás de um
-   * link, porque é a saída rara.
+   * Os dois botões são rádio com rótulo grande: escolher é um toque e o
+   * estado fica visível. O envio é único. Se a pessoa escolheu "Solicitar
+   * ajustes" sem escrever o motivo, o servidor recusaria — então o próprio
+   * navegador impede e leva o foco ao campo, em vez de enviar e voltar com
+   * erro. "Rejeitar" é a saída rara e fica atrás de um link.
    */
+  const decisao = document.getElementById('decisaoForm');
+  if (decisao) {
+    const campoAjuste = document.getElementById('corpoAjustes');
+    const notaAjuste = document.getElementById('notaAjuste');
+    const contador = decisao.querySelector('[data-counter-for="corpoAjustes"]');
+    const limite = Number(campoAjuste?.getAttribute('maxlength') || 3000);
+
+    const atualizarContador = () => {
+      if (contador && campoAjuste) {
+        contador.textContent = campoAjuste.value.length + '/' + limite;
+      }
+    };
+    campoAjuste?.addEventListener('input', atualizarContador);
+    atualizarContador();
+
+    decisao.addEventListener('change', (evento) => {
+      if (evento.target?.name !== 'status') return;
+      const pedindoAjuste = evento.target.value === 'changes_requested';
+      // A caixa de observações serve aos dois casos, mas só é obrigatória no
+      // pedido de ajuste: aprovar não precisa de justificativa.
+      campoAjuste?.setAttribute('required', pedindoAjuste ? 'required' : 'false');
+      if (notaAjuste) {
+        notaAjuste.textContent = pedindoAjuste
+          ? 'Escreva o que precisa mudar — é por aqui que a agência entende.'
+          : 'Se quiser, deixe uma observação para a agência.';
+      }
+      if (pedindoAjuste) campoAjuste?.focus();
+    });
+
+    decisao.addEventListener('submit', (evento) => {
+      const escolhido = decisao.querySelector('input[name="status"]:checked');
+      if (!escolhido) {
+        evento.preventDefault();
+        decisao.querySelector('input[name="status"]')?.focus();
+        return;
+      }
+      if (escolhido.value === 'changes_requested' && !(campoAjuste?.value || '').trim()) {
+        evento.preventDefault();
+        campoAjuste?.focus();
+        if (notaAjuste) notaAjuste.textContent = 'Para pedir ajustes, escreva o que precisa mudar.';
+      }
+    });
+  }
+
   const revelar = (gatilho, alvo, focar) => {
     if (!gatilho || !alvo) return;
     gatilho.addEventListener('click', () => {
@@ -174,7 +219,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (aberto && focar) document.getElementById(focar)?.focus();
     });
   };
-  revelar(document.getElementById('pedirAjustes'), document.getElementById('ajustes'), 'corpoAjustes');
   revelar(document.getElementById('abrirRejeitar'), document.getElementById('rejeitar'), 'motivoRejeicao');
 
   document.querySelectorAll('[data-copy-caption]').forEach((botao) => {

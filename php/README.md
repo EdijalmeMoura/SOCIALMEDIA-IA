@@ -27,7 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
-| **v1.29** | **Aprovação do cliente, refeita para o celular**: a tela `/portal/approvals/{id}` virou **peça · decisão · conteúdo** em três colunas no desktop e uma no celular, com **dois botões grandes** ("Aprovar"/"Pedir alterações"), o motivo do ajuste só quando ele é pedido, "Copiar legenda", trilha de andamento e resumo — **letra maior no celular que no desktop** (corpo 16 px, botões 18–20 px, alvos de 48 px), sem inventar campanha nem status de publicação | [php-v1.29](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.29) | [`SOCIALMEDIA-IA-php-v1.29.zip`](downloads/SOCIALMEDIA-IA-php-v1.29.zip) |
+| **v1.29** | **Aprovação do cliente, refeita para o celular**: `/portal/approvals/{id}` segue a composição da referência — saudação, faixa de etapas e um cartão de **quatro colunas** no desktop (peça · dados · decisão · resumo) com **uma coluna no celular**; decidir virou **dois cartões grandes** ("Aprovar" / "Solicitar ajustes") e **um botão de envio**, com contador de caracteres e exigência de motivo só no pedido de ajuste; **letra maior no celular que no desktop** (dados e legenda 16 px, botões 18 px, alvo 52 px); contraste medido nos dois temas; e nada de campanha, peças de campanha ou "publicado" inventados | [php-v1.29](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.29) | [`SOCIALMEDIA-IA-php-v1.29.zip`](downloads/SOCIALMEDIA-IA-php-v1.29.zip) |
 | **v1.28** | **Acabamento em todo o produto**: **nenhum CSS lê abaixo de 11 px** (eram 113 declarações entre 7 e 10 px no `app.css` e dezenas nos outros arquivos), **foco de teclado visível em tudo que é clicável** (approvals e reports não tinham nenhum), **alvos de 44 px no celular** e **"Pular para o conteúdo"** em toda tela — com teste que reprova qualquer fonte ilegível futura | [php-v1.28](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.28) | [`SOCIALMEDIA-IA-php-v1.28.zip`](downloads/SOCIALMEDIA-IA-php-v1.28.zip) |
 | **v1.27** | **As quatro telas que faltavam**: **Clientes** com busca e status **no servidor** (o filtro era só JS e sumia ao recarregar), **Planejamento** com busca, marca e ordem nos calendários, **Aprovações** com busca e limite na lista de envio (despejava todas as pautas numa coluna de rádio) e **Relatórios** com data em pt-BR, a linha "sem rede informada" na tabela e o CSV levando rede e consumo de IA | [php-v1.27](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27) | [`SOCIALMEDIA-IA-php-v1.27.zip`](downloads/SOCIALMEDIA-IA-php-v1.27.zip) |
 | **v1.26** | **Feed 2.0**: a grade era montada **só arrastando**, e arrastar do HTML5 não existe no celular — agora cada item tem **↑ ↓ ⇤ ⇥** (mover um passo, para o começo ou para o fim) que gravam na hora; as **fontes** (artes e pautas fora da grade) pararam de despejar tudo, com **busca**, **12 por vez**, **"mostrando X de Y"** e **"ver todas"**; **miniatura de verdade** das artes; e a tela inteira ganhou **fonte legível** (era 7–9 px) e **par no modo escuro** | [php-v1.26](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26) | [`SOCIALMEDIA-IA-php-v1.26.zip`](downloads/SOCIALMEDIA-IA-php-v1.26.zip) |
@@ -90,22 +90,28 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 - **v1.29 — A tela de aprovação, na altura de quem só quer decidir.**
   Quem abre o portal é o cliente da agência, muitas vezes no celular, sem
   conhecer o vocabulário do produto. A tela antiga era uma lista: arte, textos,
-  dois formulários empilhados e o histórico, tudo do mesmo tamanho. Para aprovar
-  um post era preciso atravessar dois campos de texto — no celular, o botão
-  "Aprovar" aparecia depois deles.
-  Agora a tela tem **três colunas no desktop** — a peça, **a decisão** e o
-  conteúdo escrito — e **uma no celular**, na ordem em que se lê: peça, decisão,
-  texto. A decisão são **dois botões grandes** ("Aprovar" / "Pedir alterações"),
-  lado a lado no desktop e um por linha no celular; o campo do motivo só aparece
-  quando a pessoa escolhe pedir alterações, já com o foco dentro. "Rejeitar"
-  continua existindo, atrás de um link, porque é a saída rara.
-  **Letra maior no celular que no desktop**: corpo 16 px (era 13–14), legendas
-  e textos de apoio 14–16 px, botões com 18 px de texto e **48 px de altura**.
-  O teste compara os dois tamanhos e reprova se o celular ler igual ou menor.
-  O resumo ao lado mostra **só o que o produto sabe**: marca, tipo de conteúdo,
-  data prevista (quando a arte está ligada a uma pauta única), quantos conteúdos
-  esperam o cliente e o canal. **Não há** nome de campanha, contagem de peças da
-  campanha nem status "publicado" no banco — então a tela não os inventa.
+  dois formulários empilhados e o histórico, tudo do mesmo tamanho — para
+  aprovar um post era preciso atravessar dois campos de texto, e no celular o
+  botão "Aprovar" só aparecia depois deles.
+  Agora a tela segue a composição da referência pedida: **saudação** com o nome
+  do cliente, **faixa de etapas** (Aprovação · Histórico · Publicações) e um
+  cartão de **quatro colunas no desktop** — a peça, os dados (formato, data
+  prevista, envio, ciclo, legenda com "Copiar legenda"), **a decisão** e o
+  **resumo** — tudo visível sem rolar. No celular é **uma coluna, na ordem em
+  que se lê**: peça, dados, decisão, resumo.
+  **Decidir virou dois cartões grandes** ("Aprovar" / "Solicitar ajustes") e
+  **um botão de envio** com contador de caracteres; o motivo do ajuste só é
+  exigido nesse caso — aprovar não pede justificativa. "Rejeitar" continua
+  atrás de um link, porque é a saída rara.
+  **Letra maior no celular que no desktop**: dados e legenda em 16 px (eram
+  13–14), textos de apoio em 14–15, botões com 18 px de texto e **52 px de
+  altura**. O teste compara os dois tamanhos e reprova se o celular ler igual
+  ou menor, e o contraste é medido nos dois temas (mínimo 5,7:1 no bloco novo).
+  O resumo mostra o que o produto sabe: marca, tipo de conteúdo, data prevista,
+  quantos conteúdos esperam o cliente e o canal — **o canal só aparece quando a
+  arte tem rede gravada**, nada de "Instagram" por padrão. Não existem campanha,
+  peças da campanha nem status "publicado" no banco, então as duas últimas
+  etapas do andamento ficam nomeadas e **vazias ("—")** em vez de inventadas.
 - **v1.28 — O acabamento que faltava em todas as telas.**
   Depois de modernizar módulo por módulo, sobrou o que atravessa o produto
   inteiro — e que ninguém vê num módulo só:

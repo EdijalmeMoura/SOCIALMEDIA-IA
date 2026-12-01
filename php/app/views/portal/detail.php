@@ -2,17 +2,17 @@
 /**
  * Portal: conteúdo aberto para decisão.
  *
- * A tela existe para uma decisão só, e a decisão é grande de propósito: quem
- * abre isto é o cliente da agência, muitas vezes no celular, sem conhecer o
- * vocabulário do produto. Por isso:
- *  - a arte fica à esquerda, no maior tamanho que couber;
- *  - as informações factuais (quando publica, formato, legenda) ficam no meio;
- *  - a decisão fica à direita, com dois botões grandes — e "Pedir ajustes"
- *    pergunta o motivo antes de enviar, porque é o único caso em que a
- *    resposta precisa de texto;
- *  - o resumo ao lado diz em que pé está o pedido, sem inventar número:
- *    campanha e contagem de peças não existem no banco, então o cartão mostra
- *    o que existe (marca, envio, prazo, canais).
+ * Esta tela tem um trabalho só: fazer o cliente da agência decidir. Quem abre
+ * isto muitas vezes é a dona de um pequeno negócio, no celular, sem conhecer o
+ * vocabulário do produto. A composição segue a referência que o cliente pediu:
+ * saudação, faixa de etapas, e um cartão com a peça à esquerda, os dados no
+ * meio, a decisão logo depois e o resumo ao lado — no desktop, tudo visível
+ * sem rolar.
+ *
+ * Regra dura desta tela: só aparece o que o banco sabe. Não existe nome de
+ * campanha, contagem de peças da campanha nem status de publicação — então o
+ * resumo mostra marca, tipo, data prevista, fila e canal, e a etapa de
+ * publicação fica "—" em vez de um número inventado.
  *
  * @var array<string,mixed> $conta
  * @var array<string,mixed> $aprovacao
@@ -37,9 +37,12 @@ $status = (string) $aprovacao['status'];
 $pendente = $status === 'pending';
 $acao = static fn (string $resto): string => '/portal/approvals/' . (int) $aprovacao['id'] . $resto;
 $ehArte = ($snapshot['type'] ?? '') === 'creative';
-// Só fala em fila quando a peça está de fato na lista do cliente e há mais
-// de uma: "Conteúdo 0 de 2" seria um número inventado pelo layout.
+// Só fala em fila quando a peça está de fato na lista do cliente e há mais de
+// uma: "Post 0 de 2" seria um número inventado pelo layout.
 $temFila = $posicao['indice'] > 0 && $posicao['total'] > 1;
+
+$primeiroNome = trim(explode(' ', trim((string) $conta['name']))[0]);
+$marca = trim((string) ($conta['trade_name'] ?? '')) ?: (string) $conta['company_name'];
 
 // Datas em português, do jeito que o cliente fala: "04/12/2026 · sexta-feira".
 $diasSemana = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
@@ -51,101 +54,134 @@ $dataLonga = static function (string $iso) use ($diasSemana): string {
 
     return date('d/m/Y', $carimbo) . ' · ' . $diasSemana[(int) date('w', $carimbo)];
 };
+$horaCurta = static function (string $iso): string {
+    $carimbo = strtotime($iso);
 
-$canais = [];
-if ($ehArte) {
-    $rotuloFormato = (string) ($snapshot['format'] ?? '');
-    // O rótulo do formato ("Post quadrado") já nomeia a peça; o canal só
-    // aparece quando a pauta diz em qual rede ela vai.
-    $canais = [];
-} else {
-    $rede = trim((string) ($snapshot['network'] ?? ''));
-    if ($rede !== '') {
-        $canais[] = $rede;
-    }
-}
+    return $carimbo === false ? '' : date('d/m', $carimbo) . ' · ' . date('H:i', $carimbo);
+};
 
+$rotuloFormato = $ehArte
+    ? trim((string) ($snapshot['format'] ?? '')) ?: 'Arte'
+    : (trim((string) ($snapshot['content_type'] ?? '')) ?: 'Pauta');
 $legenda = $ehArte
     ? trim((string) ($snapshot['content']['caption'] ?? ''))
     : trim((string) ($snapshot['caption'] ?? ''));
 $hashtags = $ehArte
     ? trim((string) ($snapshot['content']['hashtags'] ?? ''))
     : trim((string) ($snapshot['hashtags'] ?? ''));
+$rede = trim((string) ($snapshot['network'] ?? ''));
 
-// Linha do tempo: só o que aconteceu de fato. O evento "pending" que a
-// agência grava ao enviar é o mesmo fato do submitted_at — mostrado duas
-// vezes, viraria uma trilha com dois pontos idênticos.
-$linhaTempo = [['rotulo' => 'Peça enviada', 'quando' => (string) $aprovacao['submitted_at'], 'estado' => 'done']];
+// O que a peça leva escrito. Na arte é o texto desenhado; na pauta é o
+// planejamento. Sem isto, uma pauta (que não tem imagem) ficaria sem conteúdo.
+$blocosTexto = [];
+if ($ehArte) {
+    foreach (['title' => 'Título', 'subtitle' => 'Subtítulo', 'cta' => 'Botão'] as $chaveCampo => $rotuloCampo) {
+        $valorCampo = trim((string) ($snapshot['content'][$chaveCampo] ?? ''));
+        if ($valorCampo !== '') {
+            $blocosTexto[$rotuloCampo] = $valorCampo;
+        }
+    }
+} else {
+    foreach ([
+        'strategic_objective' => 'Objetivo',
+        'main_text' => 'Texto principal',
+        'cta' => 'Chamada para ação',
+        'visual_brief' => 'Orientação visual',
+    ] as $chaveCampo => $rotuloCampo) {
+        $valorCampo = trim((string) ($snapshot[$chaveCampo] ?? ''));
+        if ($valorCampo !== '') {
+            $blocosTexto[$rotuloCampo] = $valorCampo;
+        }
+    }
+}
+
+// Andamento: só o que aconteceu de fato. O evento "pending" que a agência grava
+// ao enviar é o mesmo fato do submitted_at — mostrado duas vezes, viraria uma
+// trilha com dois pontos idênticos.
+$andamento = [
+    ['rotulo' => 'Peça enviada', 'quando' => $horaCurta((string) $aprovacao['submitted_at']), 'estado' => 'done'],
+];
 foreach ($eventos as $evento) {
     $estadoEvento = (string) $evento['new_status'];
     if ($estadoEvento === 'pending') {
         continue;
     }
-    $linhaTempo[] = [
+    $andamento[] = [
         'rotulo' => $statusRotulos[$estadoEvento] ?? $estadoEvento,
-        'quando' => (string) $evento['created_at'],
+        'quando' => $horaCurta((string) $evento['created_at']),
         'estado' => $estadoEvento === 'approved' ? 'done' : 'att',
     ];
 }
-if (!$pendente && !empty($aprovacao['resolved_at'])) {
-    $linhaTempo[] = ['rotulo' => 'Resposta do cliente', 'quando' => (string) $aprovacao['resolved_at'], 'estado' => 'done'];
-}
-$linhaTempo = array_slice($linhaTempo, -4);
+$andamento = array_slice($andamento, -2);
+$andamento[] = [
+    'rotulo' => $pendente ? 'Aguardando você' : 'Resposta registrada',
+    'quando' => $pendente ? 'agora' : $horaCurta((string) ($aprovacao['resolved_at'] ?? $aprovacao['submitted_at'])),
+    'estado' => $pendente ? 'next' : 'done',
+];
+// As duas etapas finais não têm dado por trás (o portal registra a decisão,
+// não publica): ficam nomeadas e vazias, nunca com data inventada.
+$andamento[] = ['rotulo' => 'Publicado', 'quando' => '—', 'estado' => 'future'];
+$andamento[] = ['rotulo' => 'Próxima peça', 'quando' => '—', 'estado' => 'future'];
 
 ob_start();
 ?>
 <a class="back-link" href="<?= e($config->url('/portal/approvals')) ?>">← <span>Voltar aos meus conteúdos</span></a>
 
 <div class="review-shell">
-  <header class="review-top">
-    <div class="review-top-line">
-      <span class="review-step <?= $pendente ? 'is-now' : 'is-done' ?>">1</span>
-      <b><?= $pendente ? 'Aprovação de criativos' : 'Revisão respondida' ?></b>
-      <span class="review-rule"></span>
-      <span class="review-step is-done">2</span>
-      <b>Histórico</b>
-      <span class="review-rule"></span>
-      <span class="review-step">3</span>
-      <b>Publicações</b>
-    </div>
-    <p class="review-top-hint">
-      Confira o conteúdo e valide cada criativo antes de ele entrar no ar.
+  <header class="review-head">
+    <h1 class="review-hello">Olá, <?= e($primeiroNome) ?>!</h1>
+    <p class="review-hello-sub">
+      Confira os conteúdos programados e valide cada criativo antes de ele entrar no ar.
       <?php if ($temFila): ?>
         Este é o <b>conteúdo <?= (int) $posicao['indice'] ?> de <?= (int) $posicao['total'] ?></b> da sua lista.
       <?php endif; ?>
     </p>
+    <ol class="review-steps" aria-label="Etapas da aprovação">
+      <li class="review-steps-item <?= $pendente ? 'is-now' : 'is-done' ?>" <?= $pendente ? 'aria-current="step"' : '' ?>>
+        <span class="review-step">1</span><b>Aprovação de criativos</b>
+      </li>
+      <li class="review-steps-rule" aria-hidden="true"></li>
+      <li class="review-steps-item">
+        <a href="#historico"><span class="review-step">2</span><b>Histórico</b></a>
+      </li>
+      <li class="review-steps-rule" aria-hidden="true"></li>
+      <li class="review-steps-item">
+        <span class="review-step">3</span><b>Publicações</b>
+      </li>
+    </ol>
   </header>
 
   <?php if (!empty($aviso)): ?>
     <div class="alert success-alert review-alert" role="status"><?= e($aviso) ?></div>
   <?php endif; ?>
   <?php if (!empty($erro)): ?>
-    <div class="alert error-alert review-alert"><?= e($erro) ?></div>
+    <div class="alert error-alert review-alert" role="alert"><?= e($erro) ?></div>
   <?php endif; ?>
 
   <div class="review-card">
     <!-- 1. A peça ------------------------------------------------------ -->
-    <section class="review-piece">
+    <section class="review-piece" aria-label="Prévia do conteúdo">
       <div class="review-piece-top">
         <span class="review-count">
           <?php if ($temFila): ?>
-            Conteúdo <?= (int) $posicao['indice'] ?> de <?= (int) $posicao['total'] ?>
+            Post <?= (int) $posicao['indice'] ?> de <?= (int) $posicao['total'] ?>
           <?php else: ?>
-            Conteúdo único
+            Post único
           <?php endif; ?>
         </span>
-        <?php if ($canais !== []): ?>
-          <span class="review-channel"><i aria-hidden="true">◎</i> <?= e($canais[0]) ?></span>
+        <?php if ($rede !== ''): ?>
+          <span class="review-channel"><i aria-hidden="true">◎</i> <?= e($rede) ?></span>
         <?php endif; ?>
-        <span class="approval-status status-<?= e($status) ?> review-status"><?= e($statusRotulos[$status] ?? $status) ?></span>
       </div>
+
+      <?php /* O <h1> é o nome da peça: é o que o leitor de tela anuncia ao
+               entrar na página. Antes ele abria a tela antiga. */ ?>
+      <h2 class="review-title"><?= e((string) $aprovacao['title']) ?></h2>
 
       <div class="review-stage">
         <?php if ($midia !== null): ?>
           <img src="<?= e($midia) ?>" alt="Prévia de <?= e((string) $aprovacao['title']) ?>" class="review-image">
         <?php else: ?>
-          <?php /* Sem imagem: a pauta é texto. O cartão mostra o título como
-                   se fosse a peça, para a leitura não começar num vazio. */ ?>
           <div class="review-no-media">
             <span class="review-no-media-tag">PAUTA</span>
             <b><?= e((string) $aprovacao['title']) ?></b>
@@ -153,93 +189,96 @@ ob_start();
           </div>
         <?php endif; ?>
       </div>
-
-      <div class="review-facts">
-        <div>
-          <span class="review-fact-icon" aria-hidden="true">▤</span>
-          <div>
-            <small>Formato</small>
-            <b><?= e($ehArte ? (string) ($snapshot['format'] ?? 'Arte') : (string) ($snapshot['content_type'] ?? 'Pauta')) ?></b>
-          </div>
-        </div>
-        <div>
-          <span class="review-fact-icon" aria-hidden="true">◷</span>
-          <div>
-            <small>Data prevista</small>
-            <?php if ($data_prevista !== null): ?>
-              <b><?= e($dataLonga($data_prevista)) ?></b>
-            <?php else: ?>
-              <b>Sem data marcada</b>
-            <?php endif; ?>
-          </div>
-        </div>
-        <?php if ($ehArte && ((int) ($snapshot['width'] ?? 0) > 0)): ?>
-          <div>
-            <span class="review-fact-icon" aria-hidden="true">▭</span>
-            <div>
-              <small>Tamanho</small>
-              <b><?= (int) $snapshot['width'] ?> × <?= (int) $snapshot['height'] ?> px</b>
-            </div>
-          </div>
-        <?php endif; ?>
-        <div>
-          <span class="review-fact-icon" aria-hidden="true">✎</span>
-          <div>
-            <small>Enviado em</small>
-            <b><?= e($dataLonga((string) $aprovacao['submitted_at'])) ?></b>
-          </div>
-        </div>
-      </div>
     </section>
 
-    <!-- 2. A decisão (no documento vem logo depois da peça) ----------- -->
-    <aside class="review-decision">
+    <!-- 2. Os dados ---------------------------------------------------- -->
+    <section class="review-facts" aria-label="Dados da publicação">
+      <p class="review-status-pill is-<?= e($status) ?>">
+        <span aria-hidden="true">◷</span> <?= e($statusRotulos[$status] ?? $status) ?>
+      </p>
+
+      <dl class="review-meta">
+        <div>
+          <dt><span aria-hidden="true">▤</span> Formato</dt>
+          <dd><?= e($rotuloFormato) ?><?= ($ehArte && (int) ($snapshot['width'] ?? 0) > 0) ? ' · ' . (int) $snapshot['width'] . ' × ' . (int) $snapshot['height'] : '' ?></dd>
+        </div>
+        <div>
+          <dt><span aria-hidden="true">◷</span> Data prevista</dt>
+          <dd><?= $data_prevista !== null ? e($dataLonga($data_prevista)) : 'Sem data marcada' ?></dd>
+        </div>
+        <div>
+          <dt><span aria-hidden="true">✎</span> Enviado em</dt>
+          <dd><?= e($dataLonga((string) $aprovacao['submitted_at'])) ?></dd>
+        </div>
+        <div>
+          <dt><span aria-hidden="true">◫</span> Ciclo</dt>
+          <dd><?= (int) $aprovacao['cycle_number'] ?></dd>
+        </div>
+      </dl>
+
+      <?php if ($legenda !== ''): ?>
+        <div class="review-caption">
+          <div class="review-caption-head">
+            <h3>Legenda da publicação</h3>
+            <button class="review-copy-button" type="button" data-copy-caption
+                    data-copy-target="legendaConteudo">⧉ Copiar legenda</button>
+          </div>
+          <div class="review-caption-body" id="legendaConteudo"><?= nl2br(e($legenda)) ?><?= $hashtags !== '' ? "\n\n" . e($hashtags) : '' ?></div>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <!-- 3. A decisão (no documento vem logo depois dos dados) ---------- -->
+    <aside class="review-decision" aria-label="Sua decisão">
       <?php if ($pendente): ?>
         <h2>O que achou deste criativo?</h2>
-        <p class="review-decision-hint">
-          Escolha uma opção. Se quiser ajustes, você poderá explicar o que precisa mudar.
-        </p>
+        <p class="review-decision-hint">Escolha uma opção para registrar sua decisão.</p>
 
         <form method="post" action="<?= e($config->url($acao('/respond'))) ?>" enctype="multipart/form-data" class="review-form" id="decisaoForm">
           <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
 
-          <div class="review-choices">
-            <button class="review-choice is-approve" type="submit" name="status" value="approved">
+          <fieldset class="review-choices">
+            <legend class="sr-only">Sua decisão sobre este criativo</legend>
+
+            <input type="radio" name="status" value="approved" id="decAprovar" class="review-choice-input" required>
+            <label class="review-choice is-approve" for="decAprovar">
               <span aria-hidden="true">♥</span>
               <b>Aprovar</b>
               <small>Pode publicar</small>
-            </button>
-            <button class="review-choice is-changes" type="button" id="pedirAjustes"
-                    aria-controls="ajustes" aria-expanded="false">
-              <span aria-hidden="true">✕</span>
-              <b>Pedir alterações</b>
-              <small>Ajustar antes de publicar</small>
-            </button>
-          </div>
+            </label>
 
-          <div class="review-adjust" id="ajustes" hidden>
-            <label class="field" for="corpoAjustes">O que precisa mudar?
+            <input type="radio" name="status" value="changes_requested" id="decAlterar" class="review-choice-input">
+            <label class="review-choice is-changes" for="decAlterar">
+              <span aria-hidden="true">✕</span>
+              <b>Solicitar ajustes</b>
+              <small>Precisa melhorar</small>
+            </label>
+          </fieldset>
+
+          <div class="review-adjust">
+            <label class="field" for="corpoAjustes">Observações para a agência
               <textarea id="corpoAjustes" name="body" rows="4" maxlength="3000"
                         placeholder="Ex.: trocar a imagem, ajustar o texto do botão..."></textarea>
             </label>
+            <p class="review-counter" data-counter-for="corpoAjustes" aria-live="polite">0/3000</p>
+            <p class="review-note" id="notaAjuste">
+              Ao solicitar ajustes, escreva o que precisa mudar — é por aqui que a agência entende.
+            </p>
             <label class="field">Anexar referência (opcional)
               <input type="file" name="file" accept="image/png,image/jpeg,image/webp">
             </label>
-            <button class="button primary review-submit" type="submit" name="status" value="changes_requested">
-              Enviar pedido de ajuste
-            </button>
-            <p class="review-note">A agência recebe este pedido e volta com uma nova versão.</p>
           </div>
+
+          <button class="button primary review-submit" type="submit">
+            <span aria-hidden="true">➤</span> Enviar minha decisão
+          </button>
         </form>
 
         <form method="post" action="<?= e($config->url($acao('/comment'))) ?>" enctype="multipart/form-data" class="review-comment-form">
           <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
-          <label class="field" for="comentarioLivre">Só um comentário
+          <label class="field" for="comentarioLivre">Só um comentário, sem decidir agora
             <textarea id="comentarioLivre" name="body" rows="3" maxlength="3000"
-                      placeholder="Alguma dúvida? Escreva para a agência — sem decidir agora."></textarea>
-          </label>
-          <label class="field">Anexar imagem (opcional)
-            <input type="file" name="file" accept="image/png,image/jpeg,image/webp">
+                      placeholder="Alguma dúvida? Escreva para a agência."></textarea>
           </label>
           <button class="button outline review-submit" type="submit">Enviar comentário</button>
         </form>
@@ -277,89 +316,14 @@ ob_start();
         </form>
       <?php endif; ?>
     </aside>
-    <!-- 3. O conteúdo escrito (à direita no desktop, abaixo no celular) - -->
-    <section class="review-copy">
-      <?php if ($ehArte): ?>
-        <h2>O que vai na arte</h2>
-        <p class="review-copy-title"><?= e((string) ($snapshot['content']['title'] ?? '')) ?></p>
-        <?php if (trim((string) ($snapshot['content']['subtitle'] ?? '')) !== ''): ?>
-          <p><?= e((string) $snapshot['content']['subtitle']) ?></p>
-        <?php endif; ?>
-        <?php if (trim((string) ($snapshot['content']['cta'] ?? '')) !== ''): ?>
-          <p class="review-copy-muted"><?= e((string) $snapshot['content']['cta']) ?></p>
-        <?php endif; ?>
-      <?php else: ?>
-        <h2>O que vai ser publicado</h2>
-        <h3>Objetivo</h3>
-        <p><?= nl2br(e((string) ($snapshot['strategic_objective'] ?? ''))) ?></p>
-        <h3>Texto principal</h3>
-        <p><?= nl2br(e((string) ($snapshot['main_text'] ?? ''))) ?></p>
-        <?php if (trim((string) ($snapshot['cta'] ?? '')) !== ''): ?>
-          <h3>Chamada para ação</h3>
-          <p><?= e((string) $snapshot['cta']) ?></p>
-        <?php endif; ?>
-        <?php if (trim((string) ($snapshot['visual_brief'] ?? '')) !== ''): ?>
-          <h3>Orientação visual</h3>
-          <p><?= nl2br(e((string) $snapshot['visual_brief'])) ?></p>
-        <?php endif; ?>
-      <?php endif; ?>
 
-      <?php if ($legenda !== ''): ?>
-        <div class="review-caption">
-          <div class="review-caption-head">
-            <h3>Legenda da publicação</h3>
-            <button class="review-copy-button" type="button" data-copy-caption
-                    data-copy-target="legendaConteudo">⧉ Copiar legenda</button>
-          </div>
-          <div class="review-caption-body" id="legendaConteudo"><?= nl2br(e($legenda)) ?><?= $hashtags !== '' ? "\n\n" . e($hashtags) : '' ?></div>
-        </div>
-      <?php endif; ?>
-
-      <div class="review-facts review-facts-inline">
-        <div>
-          <small>Marca</small>
-          <b><?= e(trim((string) ($conta['trade_name'] ?? '')) ?: (string) ($conta['company_name'] ?? '')) ?></b>
-        </div>
-        <div>
-          <small>Ciclo</small>
-          <b><?= (int) $aprovacao['cycle_number'] ?></b>
-        </div>
-      </div>
-    </section>
-
-  </div>
-
-  <!-- 4. Resumo e andamento --------------------------------------------- -->
-  <div class="review-footer-grid">
-    <section class="panel review-progress">
-      <h2>Acompanhe o andamento</h2>
-      <ol class="review-track">
-        <?php foreach ($linhaTempo as $passo): ?>
-          <li class="review-track-step is-<?= e($passo['estado']) ?>">
-            <span class="review-track-dot" aria-hidden="true"></span>
-            <b><?= e($passo['rotulo']) ?></b>
-            <small><?= e(date('d/m', (int) strtotime($passo['quando'])) . ' · ' . date('H:i', (int) strtotime($passo['quando']))) ?></small>
-          </li>
-        <?php endforeach; ?>
-        <?php if ($pendente): ?>
-          <li class="review-track-step is-next">
-            <span class="review-track-dot" aria-hidden="true"></span>
-            <b>Sua resposta</b>
-            <small>agora</small>
-          </li>
-        <?php endif; ?>
-      </ol>
-      <p class="review-note">
-        Publicação combinada com a agência — este portal registra a sua decisão, não publica sozinho.
-      </p>
-    </section>
-
-    <section class="review-summary">
+    <!-- 4. Resumo (o que o produto sabe) -------------------------------- -->
+    <aside class="review-summary" aria-label="Resumo">
       <h2>Resumo</h2>
       <dl class="review-summary-list">
         <div>
           <dt>Marca</dt>
-          <dd><?= e(trim((string) ($conta['trade_name'] ?? '')) ?: (string) ($conta['company_name'] ?? '')) ?></dd>
+          <dd><?= e($marca) ?></dd>
         </div>
         <div>
           <dt>Conteúdo</dt>
@@ -374,18 +338,53 @@ ob_start();
           <dd><?= (int) $pendentes_cliente ?> de <?= (int) $total_cliente ?> conteúdo(s)</dd>
         </div>
       </dl>
-      <?php if ($canais !== []): ?>
+      <?php if ($rede !== ''): ?>
         <h3>Canais</h3>
-        <p class="review-channels"><?= e(implode(' · ', $canais)) ?></p>
+        <p class="review-channels"><?= e($rede) ?></p>
       <?php endif; ?>
-      <p class="review-reassure">
-        <span aria-hidden="true">✓</span>
-        Assim que você responder, a agência é avisada na hora.
+    </aside>
+  </div>
+
+  <!-- 5. O que a peça leva escrito -------------------------------------- -->
+  <?php if ($blocosTexto !== []): ?>
+    <section class="panel review-copy">
+      <h2><?= $ehArte ? 'O que vai na arte' : 'O que vai ser publicado' ?></h2>
+      <dl class="review-copy-list">
+        <?php foreach ($blocosTexto as $rotuloBloco => $valorBloco): ?>
+          <div>
+            <dt><?= e($rotuloBloco) ?></dt>
+            <dd><?= nl2br(e($valorBloco)) ?></dd>
+          </div>
+        <?php endforeach; ?>
+      </dl>
+    </section>
+  <?php endif; ?>
+
+  <!-- 6. Andamento e tranquilidade -------------------------------------- -->
+  <div class="review-footer-grid">
+    <section class="panel review-progress">
+      <h2><span aria-hidden="true">◷</span> Acompanhe o andamento</h2>
+      <ol class="review-track">
+        <?php foreach ($andamento as $passo): ?>
+          <li class="review-track-step is-<?= e($passo['estado']) ?>">
+            <span class="review-track-dot" aria-hidden="true"></span>
+            <b><?= e($passo['rotulo']) ?></b>
+            <small><?= e($passo['quando']) ?></small>
+          </li>
+        <?php endforeach; ?>
+      </ol>
+      <p class="review-note">
+        Publicação combinada com a agência — este portal registra a sua decisão, não publica sozinho.
       </p>
+    </section>
+
+    <section class="review-reassure">
+      <h2><span aria-hidden="true">✓</span> Fique tranquilo!</h2>
+      <p>Assim que você enviar sua decisão, a agência é avisada na hora e continua daqui.</p>
     </section>
   </div>
 
-  <!-- 5. Histórico e comentários ---------------------------------------- -->
+  <!-- 7. Histórico e comentários ---------------------------------------- -->
   <section class="panel approval-history" id="historico">
     <div class="panel-heading">
       <div>
@@ -405,7 +404,9 @@ ob_start();
           <span class="timeline-dot"></span>
           <div>
             <b><?= e($autor) ?></b>
-            <span><?= e($statusRotulos[(string) $evento['new_status']] ?? (string) $evento['new_status']) ?></span>
+            <span><?= e($evento['new_status'] === 'pending'
+                ? 'Enviado para aprovação'
+                : ($statusRotulos[(string) $evento['new_status']] ?? (string) $evento['new_status'])) ?></span>
             <?php if (trim((string) $evento['note']) !== ''): ?>
               <p><?= nl2br(e((string) $evento['note'])) ?></p>
             <?php endif; ?>
@@ -442,4 +443,7 @@ ob_start();
 <?php
 $content = ob_get_clean();
 $title = (string) $aprovacao['title'];
+// A tela de decisão usa quatro colunas no desktop: precisa de mais largura que
+// as outras páginas do portal, que são listas.
+$wide = true;
 require __DIR__ . '/../layouts/portal.php';

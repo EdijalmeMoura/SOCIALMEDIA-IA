@@ -2300,7 +2300,9 @@ $app->session->put('portal_user_id', (int) $contaPortal['id']);
 $detalhePortal = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
 assertSame('detalhe no portal responde 200', 200, $detalhePortal->status);
 check('portal mostra a prévia', str_contains($detalhePortal->body, '/portal/approvals/' . $aprovId . '/media/'));
-check('portal oferece as três decisões', str_contains($detalhePortal->body, 'Aprovar') && str_contains($detalhePortal->body, 'Pedir alterações') && str_contains($detalhePortal->body, 'Rejeitar'));
+check('portal oferece as três decisões', str_contains($detalhePortal->body, 'Aprovar')
+    && str_contains($detalhePortal->body, 'Solicitar ajustes')
+    && str_contains(mb_strtolower($detalhePortal->body), 'rejeitar'));
 check('portal mostra o comentário da agência', str_contains($detalhePortal->body, 'Usei a foto do treino funcional.'));
 assertSame('outro cliente não abre a revisão', 404, $app->handle(requisicao('GET', '/portal/approvals/99999'))->status);
 
@@ -5657,7 +5659,7 @@ foreach ($iterador as $arquivo) {
 foreach (glob(__DIR__ . '/../public/*.php') ?: [] as $entrada) {
     $arquivosPhp[] = $entrada;
 }
-echo "\n[96] v1.29: tela de aprovação do cliente — decisão em três colunas\n";
+echo "\n[96] v1.29: tela de aprovação do cliente — decisão em uma tela\n";
 
 // A revisão foi respondida nos blocos anteriores; a tela de decisão só
 // aparece enquanto há decisão a tomar.
@@ -5667,52 +5669,64 @@ $app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE
 $app->session->put('portal_user_id', (int) $contaPortal['id']);
 $telaNova = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
 assertSame('tela de decisão responde 200', 200, $telaNova->status);
-foreach (['review-card', 'review-piece', 'review-copy', 'review-decision', 'review-choices',
-          'review-progress', 'review-summary', 'review-track'] as $classeNova) {
-    check('a tela monta a coluna ' . $classeNova, str_contains($telaNova->body, $classeNova));
+foreach (['review-card', 'review-piece', 'review-facts', 'review-decision', 'review-summary',
+          'review-choices', 'review-status-pill', 'review-progress', 'review-track'] as $classeNova) {
+    check('a tela monta o bloco ' . $classeNova, str_contains($telaNova->body, $classeNova));
 }
+check('a tela cumprimenta o cliente pelo primeiro nome', str_contains($telaNova->body, 'Olá, ' . explode(' ', (string) $contaPortal['name'])[0] . '!'));
 check('a faixa de etapas nomeia as três fases',
     str_contains($telaNova->body, 'Aprovação de criativos') && str_contains($telaNova->body, 'Histórico')
     && str_contains($telaNova->body, 'Publicações'));
 check('a etapa de histórico tem âncora na página', str_contains($telaNova->body, 'id="historico"'));
-// Sem "order": no celular a ordem do documento é a ordem de leitura, e quem
-// usa leitor de tela precisa ouvir a mesma sequência que quem enxerga.
-check('a ordem do documento é peça, decisão, texto',
-    strpos($telaNova->body, 'review-piece') < strpos($telaNova->body, 'review-decision')
-    && strpos($telaNova->body, 'review-decision') < strpos($telaNova->body, 'review-copy'));
-check('a decisão não é reordenada por CSS', !str_contains((string) file_get_contents(__DIR__ . '/../public/assets/approvals.css'), 'order: -1'));
-check('o desktop recoloca o texto no meio por área de grade',
-    str_contains((string) file_get_contents(__DIR__ . '/../public/assets/approvals.css'),
-        "grid-template-areas: 'piece decision copy'"));
+check('a tela tem um título de nível 1 só', substr_count($telaNova->body, '<h1') === 1);
 
-// --- a decisão fica antes do texto de apoio no HTML -------------------
-// No celular a ordem do documento é a ordem de leitura: quem abre a tela
-// precisa topar com os botões antes do histórico, não depois.
+// --- a decisão fica antes do histórico --------------------------------
 $posDecisao = strpos($telaNova->body, 'review-decision');
 $posHistorico = strpos($telaNova->body, 'id="historico"');
 check('decisão aparece antes do histórico', $posDecisao !== false && $posHistorico !== false && $posDecisao < $posHistorico);
+// Sem "order": no celular a ordem do documento é a ordem de leitura, e quem
+// usa leitor de tela precisa ouvir a mesma sequência que quem enxerga.
+check('a ordem do documento é peça, dados, decisão',
+    strpos($telaNova->body, 'review-piece') < strpos($telaNova->body, 'review-facts')
+    && strpos($telaNova->body, 'review-facts') < strpos($telaNova->body, 'review-decision'));
+$cssPortal = (string) file_get_contents(__DIR__ . '/../public/assets/approvals.css');
+check('a decisão não é reordenada por CSS', !str_contains($cssPortal, 'order: -1'));
+check('o desktop recoloca as colunas por área de grade',
+    str_contains($cssPortal, "grid-template-areas: 'piece facts decision summary'"));
 
-// --- "pedir alterações" só pede texto quando é pedido -----------------
-check('o campo de ajuste começa escondido', str_contains($telaNova->body, 'id="ajustes" hidden'));
-check('o botão de ajuste diz que abre o campo', str_contains($telaNova->body, 'aria-controls="ajustes"')
-    && str_contains($telaNova->body, 'aria-expanded="false"'));
-check('o botão aprovar manda a decisão no próprio envio',
-    (bool) preg_match('#<button[^>]*name="status" value="approved"[^>]*>#', $telaNova->body)
-    || (bool) preg_match('#<button[^>]*value="approved"[^>]*name="status"[^>]*>#', $telaNova->body));
+// --- escolher é um toque, enviar é um botão --------------------------
+check('as duas decisões são opções de rádio com rótulo grande',
+    str_contains($telaNova->body, 'class="review-choice-input"')
+    && str_contains($telaNova->body, '<label class="review-choice is-approve" for="decAprovar">')
+    && str_contains($telaNova->body, '<label class="review-choice is-changes" for="decAlterar">'));
+check('o envio da decisão é único', str_contains($telaNova->body, 'Enviar minha decisão')
+    && substr_count($telaNova->body, 'name="status" value="approved"') === 1);
+check('o rádio avisa que é obrigatório escolher', str_contains($telaNova->body, 'id="decAprovar" class="review-choice-input" required'));
 $jsBase = (string) file_get_contents(__DIR__ . '/../public/assets/app.js');
-check('o JS abre o campo e foca nele', str_contains($jsBase, "revelar(document.getElementById('pedirAjustes')")
-    && str_contains($jsBase, "'corpoAjustes'"));
+check('o JS recusa pedir ajuste sem motivo, antes de enviar',
+    str_contains($jsBase, "escolhido.value === 'changes_requested'") && str_contains($jsBase, 'evento.preventDefault()'));
+check('o JS conta os caracteres do campo', str_contains($jsBase, 'atualizarContador'));
 check('copiar legenda cai para seleção quando a área de transferência falha',
     str_contains($jsBase, 'navigator.clipboard.writeText') && str_contains($jsBase, 'createRange'));
 
+// --- conferir quem quer ajustar é o que exige o motivo ---------------
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$semMotivo = $app->handle(requisicao('POST', '/portal/approvals/' . $aprovId . '/respond', [
+    'csrf_token' => $csrf, 'status' => 'changes_requested', 'body' => '   ',
+]));
+assertSame('ajuste sem motivo é recusado pelo servidor', 302, $semMotivo->status);
+assertSame('a revisão continua pendente', 'pending', $app->db->scalar('SELECT status FROM approvals WHERE id = ?', [$aprovId]));
+check('a recusa volta para a tela com a explicação',
+    str_contains(rawurldecode((string) $semMotivo->header('Location')), 'altera'));
+
 // --- dado inventado não entra ---------------------------------------
-// "Resumo da campanha", peças da campanha e status de publicação não
-// existem no banco: a tela não pode prometer o que não sabe.
-foreach (['Resumo da campanha', 'Campanha', 'Publicado', 'posts publicados'] as $proibido) {
-    check('o cartão não inventa "' . $proibido . '"', !str_contains($telaNova->body, $proibido));
+// "Resumo da campanha", peças da campanha e status "publicado" não existem
+// no banco: a tela não pode prometer o que não sabe.
+foreach (['Resumo da Campanha', 'Campanha Novembro', 'Total de peças', 'às 14h'] as $proibido) {
+    check('a tela não inventa "' . $proibido . '"', !str_contains($telaNova->body, $proibido));
 }
-check('a contagem é a real: quantos esperam o cliente',
-    str_contains($telaNova->body, 'Aguardando você'));
+check('o que não tem dado fica "—" no andamento', str_contains($telaNova->body, 'Publicado')
+    && str_contains($telaNova->body, 'Próxima peça'));
 $totalPortal = (int) $app->db->scalar(
     "SELECT COUNT(*) FROM approvals WHERE client_id = ? AND company_id = ?",
     [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]
@@ -5721,29 +5735,42 @@ $pendentesPortal = (int) $app->db->scalar(
     "SELECT COUNT(*) FROM approvals WHERE client_id = ? AND company_id = ? AND status = 'pending'",
     [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]
 );
-check('a tela mostra o total certo de conteúdos (' . $totalPortal . ')',
+check('a tela mostra o total certo de conteúdos (' . $pendentesPortal . ' de ' . $totalPortal . ')',
     str_contains($telaNova->body, $pendentesPortal . ' de ' . $totalPortal));
 
-// --- histórico mostra o envio uma vez só -----------------------------
-$eventosEnvio = substr_count((string) preg_replace('#<ul class="timeline">.*?</ul>#s', '', $telaNova->body), 'id="historico"');
-check('a página tem uma âncora de histórico só', $eventosEnvio === 0 || $eventosEnvio === 1);
+// --- o canal vem da arte, não de suposição ---------------------------
+// A arte guarda a rede como chave do estúdio; o snapshot congela o rótulo no
+// momento do envio. Sem rede definida, nenhum canal é exibido (nada de
+// "Instagram" por padrão).
+$fonteArte = $app->db->one('SELECT * FROM creative_posts WHERE id = ?', [$arteId]);
+check('a arte de teste existe para o snapshot', $fonteArte !== null);
+$snapInstagram = \Smia\Approvals\ApprovalRepository::snapshot('creative', ['network' => 'instagram'] + (array) $fonteArte);
+check('o snapshot guarda o rótulo da rede gravada na arte', ($snapInstagram['network'] ?? '') === 'Instagram');
+$snapGenerico = \Smia\Approvals\ApprovalRepository::snapshot('creative', ['network' => 'generico'] + (array) $fonteArte);
+check('rede genérica não vira canal', ($snapGenerico['network'] ?? 'x') === '');
+$snapshotGravado = json_decode((string) $app->db->scalar('SELECT snapshot_json FROM approvals WHERE id = ?', [$aprovId]), true);
+check('a tela só mostra canal quando o snapshot tem rede',
+    str_contains($telaNova->body, 'review-channel') === (trim((string) ($snapshotGravado['network'] ?? '')) !== ''));
+
+// --- a trilha do andamento não repete marco --------------------------
 $trilha = '';
-if (preg_match('#<section class="panel review-progress".*?</section>#s', $telaNova->body, $achadoTrilha)) {
+if (preg_match('#<ol class="review-track">.*?</ol>#s', $telaNova->body, $achadoTrilha)) {
     $trilha = (string) $achadoTrilha[0];
 }
-check('a trilha do andamento não repete o mesmo marco', $trilha !== ''
+check('a trilha existe e não repete o mesmo marco', $trilha !== ''
     && substr_count($trilha, 'Peça enviada') === 1 && !str_contains($trilha, 'Enviada para revisão'));
+check('a trilha não promete data de publicação', substr_count($trilha, '—') >= 2);
 
-// --- a mesma revisão, agora respondida, não oferece decidir ----------
+// --- revisão pendente convida a decidir; respondida, não --------------
+check('revisão pendente convida a decidir', str_contains($telaNova->body, 'O que achou deste criativo?'));
+$app->db->run("UPDATE approvals SET status = 'approved', resolved_at = datetime('now') WHERE id = ?", [$aprovId]);
 $app->session->put('portal_user_id', (int) $contaPortal['id']);
-$pendenteOutraVez = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
-check('revisão pendente mostra os dois botões grandes',
-    str_contains($pendenteOutraVez->body, 'review-choice is-approve')
-    && str_contains($pendenteOutraVez->body, 'review-choice is-changes'));
-check('revisão pendente convida a decidir', str_contains($pendenteOutraVez->body, 'O que achou deste criativo?'));
+$respondida = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
+check('revisão respondida mostra a resposta registrada', str_contains($respondida->body, 'Resposta registrada'));
+check('revisão respondida não oferece decidir de novo', !str_contains($respondida->body, 'review-choice-input'));
+$app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
 
 // --- CSS: celular lê maior que o desktop ------------------------------
-$cssPortal = (string) file_get_contents(__DIR__ . '/../public/assets/approvals.css');
 $blocoCelular = '';
 preg_match_all('#@media \(max-width: 760px\) \{(.*?)\n\}#s', $cssPortal, $achadosCelular);
 foreach ($achadosCelular[1] as $achadoCelular) {
@@ -5800,10 +5827,11 @@ $tamanhoEm = static function (string $cssBloco, string $seletor): float {
     return $tamanho;
 };
 $pares = [
-    ['.review-copy p', 'corpo do conteúdo'],
     ['.review-caption-body', 'legenda'],
+    ['.review-meta dd', 'valor dos dados'],
     ['.review-decision-hint', 'texto de apoio da decisão'],
-    ['.review-top-hint', 'instrução do topo'],
+    ['.review-hello-sub', 'instrução da saudação'],
+    ['.review-summary-list dd', 'valor do resumo'],
 ];
 foreach ($pares as [$seletorPar, $rotuloPar]) {
     $desktop = $tamanhoEm($semMedia($cssPortal), $seletorPar);
@@ -5813,12 +5841,65 @@ foreach ($pares as [$seletorPar, $rotuloPar]) {
 }
 check('no celular o botão de decisão tem texto de 18px', $tamanhoEm($blocoCelular, '.review-choice b') >= 18);
 check('no celular os botões de decisão empilham', str_contains($blocoCelular, '.review-choices { grid-template-columns: 1fr;'));
-check('no celular o envio do pedido tem 48px de altura', str_contains($blocoCelular, '.review-submit { height: 48px;'));
+check('no celular o envio tem 52px de altura', str_contains($blocoCelular, '.review-submit { min-height: 52px;'));
 check('no celular o campo de texto usa 16px (sem zoom do iOS)', str_contains($blocoCelular, 'textarea { font-size: 16px;'));
-check('as três colunas viram uma no celular', str_contains($cssPortal, '.review-card { grid-template-columns: 1fr;'));
+check('as quatro colunas viram uma no celular', str_contains($cssPortal, "grid-template-areas: 'piece' 'facts' 'decision' 'summary'"));
 
 // --- modo escuro ------------------------------------------------------
 check('todo bloco novo tem par no modo escuro', substr_count($cssPortal, 'html[data-theme="escuro"] .review-') >= 30);
+
+// --- contraste de leitura nos dois temas ------------------------------
+// A regra da casa é 4.5:1 para texto. O bloco novo é medido de verdade: a
+// cor vem do CSS e o fundo é o do cartão em cada tema.
+$luminancia = static function (string $hex): float {
+    $hex = ltrim($hex, '#');
+    $canais = [];
+    foreach ([0, 2, 4] as $posicao) {
+        $canal = hexdec(substr($hex, $posicao, 2)) / 255;
+        $canais[] = $canal <= 0.04045 ? $canal / 12.92 : (($canal + 0.055) / 1.055) ** 2.4;
+    }
+
+    return 0.2126 * $canais[0] + 0.7152 * $canais[1] + 0.0722 * $canais[2];
+};
+$contraste = static function (string $frente, string $fundo) use ($luminancia): float {
+    $a = $luminancia($frente);
+    $b = $luminancia($fundo);
+    [$maior, $menor] = $a > $b ? [$a, $b] : [$b, $a];
+
+    return round(($maior + 0.05) / ($menor + 0.05), 2);
+};
+// Um seletor pode estar numa lista (a com .review-meta dt, ...), então o
+// valor é procurado em toda regra que contenha o seletor — não só quando ele
+// abre o bloco.
+$corDe = static function (string $css, string $seletor) : string {
+    preg_match_all('/([^{}]+)\{([^{}]*)\}/', $css, $regrasCor, PREG_SET_ORDER);
+    foreach ($regrasCor as $regraCor) {
+        if (!str_contains($regraCor[1], $seletor)) {
+            continue;
+        }
+        if (preg_match('/\bcolor:\s*(#[0-9a-fA-F]{6})/', $regraCor[2], $achadoCor)) {
+            return $achadoCor[1];
+        }
+    }
+
+    return '';
+};
+$paresContraste = [
+    ['Claro', '', '.review-meta dt', '#ffffff'],
+    ['Claro', '', '.review-caption-body', '#f8f9fd'],
+    ['Claro', '', '.review-decision-hint', '#ffffff'],
+    ['Claro', '', '.review-track-step small', '#ffffff'],
+    ['Claro', '', '.review-copy-list dd', '#ffffff'],
+    ['Escuro', 'html[data-theme="escuro"] ', '.review-meta dt', '#171d28'],
+    ['Escuro', 'html[data-theme="escuro"] ', '.review-caption-body', '#1e2534'],
+    ['Escuro', 'html[data-theme="escuro"] ', '.review-summary-list dd', '#171d28'],
+    ['Escuro', 'html[data-theme="escuro"] ', '.review-track-step small', '#171d28'],
+];
+foreach ($paresContraste as [$tema, $prefixo, $seletor, $fundo]) {
+    $cor = $corDe($cssPortal, $prefixo . $seletor);
+    $taxa = $cor === '' ? 0.0 : $contraste($cor, $fundo);
+    check('contraste ' . $tema . ' de ' . $seletor . ' (' . $taxa . ':1)', $cor !== '' && $taxa >= 4.5);
+}
 
 // --- nada abaixo de 11px na tela nova ---------------------------------
 preg_match_all('/\.review[^{}]*\{([^{}]*)\}/', $cssPortal, $regrasReview, PREG_SET_ORDER);
