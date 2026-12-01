@@ -119,9 +119,37 @@ final class PortalController
         $empresa = (int) $conta['company_id'];
         $aprovacoes = $this->repo->listaDoPortal($empresa, (int) $conta['client_id']);
 
+        // O cartão da lista mostra o mesmo que a tela de detalhe: canal e data
+        // prevista. Como são até 60 revisões, a data sai numa consulta só, e
+        // não uma consulta por cartão.
+        $artes = [];
+        foreach ($aprovacoes as $linha) {
+            if ((string) $linha['source_type'] === 'creative' && (int) ($linha['creative_id'] ?? 0) > 0) {
+                $artes[] = (int) $linha['creative_id'];
+            }
+        }
+        $datasArtes = $this->repo->datasDasArtes($artes, $empresa);
+
+        $cartoes = [];
+        foreach ($aprovacoes as $linha) {
+            $fotografia = json_decode((string) $linha['snapshot_json'], true) ?: [];
+            $data = trim((string) ($fotografia['publication_date'] ?? ''));
+            if ($data === '' && (string) $linha['source_type'] === 'creative') {
+                $data = (string) ($datasArtes[(int) ($linha['creative_id'] ?? 0)] ?? '');
+            }
+            $cartoes[] = [
+                'linha' => $linha,
+                'snapshot' => $fotografia,
+                'data_prevista' => $data !== '' ? $data : null,
+                'pendente' => (string) $linha['status'] === 'pending',
+            ];
+        }
+
         return $this->render('portal/index', [
             'conta' => $conta,
             'aprovacoes' => $aprovacoes,
+            'cartoes' => $cartoes,
+            'pendentes' => count(array_filter($cartoes, static fn (array $c): bool => $c['pendente'])),
             'contagem' => $this->repo->contagemDoPortal($empresa, (int) $conta['client_id']),
             'avisos' => $this->portal->avisosCliente($empresa, (int) $conta['id'], 8),
             'aviso' => (string) ($req->input('responded') ?? '') === '1' ? 'Resposta enviada para a agência.' : null,
