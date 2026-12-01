@@ -196,10 +196,20 @@ ob_start();
             <div>
               <b><?= e((string) $conexaoConta['page_name']) ?></b>
               <small>
-                <?= $clienteConta !== '' ? e($clienteConta) : 'sem cliente vinculado' ?>
-                <?php if (!empty($conexaoConta['instagram_username'])): ?>
-                  · Instagram @<?= e((string) $conexaoConta['instagram_username']) ?>
-                <?php endif; ?>
+                <?php
+                  // Não repete o nome quando a Página tem o nome do cliente.
+                  $partesConta = [];
+                  if ($clienteConta !== '' && $clienteConta !== (string) $conexaoConta['page_name']) {
+                      $partesConta[] = $clienteConta;
+                  }
+                  if (!empty($conexaoConta['instagram_username'])) {
+                      $partesConta[] = 'Instagram @' . (string) $conexaoConta['instagram_username'];
+                  }
+                  if ($clienteConta === '' && $partesConta === []) {
+                      $partesConta[] = 'sem cliente vinculado';
+                  }
+                ?>
+                <?= e(implode(' · ', $partesConta)) ?>
               </small>
             </div>
           </div>

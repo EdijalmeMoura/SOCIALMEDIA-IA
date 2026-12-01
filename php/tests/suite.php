@@ -3263,7 +3263,8 @@ if ($grafoFalso === '' || !str_starts_with($grafoFalso, 'http://127.0.0.1:')) {
     assertSame('vínculo auditado', 'meta.linked', $appMeta->db->scalar("SELECT action FROM audit_log WHERE action LIKE 'meta.linked%' ORDER BY id DESC LIMIT 1"));
     $logarMeta(1);
     $telaVinculada = $appMeta->handle(requisicao('GET', '/meta'));
-    check('a tela mostra de qual cliente é a conta', str_contains($telaVinculada->body, 'Conta de <b>'));
+    check('a tela mostra de qual cliente é a conta',
+        str_contains($telaVinculada->body, 'Conta de <b>') || str_contains($telaVinculada->body, 'Conta vinculada a este cliente'));
 
     // Desvincular volta para "sem cliente" sem apagar a conexão.
     $logarMeta(1);

@@ -244,7 +244,10 @@ ob_start();
             <b><?= e((string) $conexao['page_name']) ?></b>
             <small>Página ID <?= e((string) $conexao['page_id']) ?> · conectada <?= e((string) $conexao['connected_at']) ?></small>
             <?php if ($nomeCliente !== ''): ?>
-              <small class="meta-client-tag">Conta de <b><?= e($nomeCliente) ?></b></small>
+              <?php /* Página com o mesmo nome do cliente não repete o nome. */ ?>
+              <small class="meta-client-tag">
+                <?= $nomeCliente === (string) $conexao['page_name'] ? 'Conta vinculada a este cliente' : 'Conta de <b>' . e($nomeCliente) . '</b>' ?>
+              </small>
             <?php else: ?>
               <small class="meta-client-tag is-unlinked">Ainda sem cliente vinculado</small>
             <?php endif; ?>
