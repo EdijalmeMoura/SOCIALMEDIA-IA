@@ -162,6 +162,41 @@ final class ApprovalRepository
         );
     }
 
+    /**
+     * Data prevista de cada arte, em uma consulta só.
+     *
+     * A lista do portal mostra até 60 revisões; perguntar a data uma a uma
+     * seria 60 consultas para desenhar uma tela. Aqui vai tudo de uma vez, e
+     * arte ligada a mais de uma pauta fica de fora — mesma regra do detalhe
+     * (duas datas possíveis não é data, é dúvida).
+     *
+     * @param array<int,int> $creativeIds
+     * @return array<int,string> id da arte => data (Y-m-d)
+     */
+    public function datasDasArtes(array $creativeIds, int $companyId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $creativeIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $marcadores = implode(',', array_fill(0, count($ids), '?'));
+        $linhas = $this->db->all(
+            "SELECT creative_id, MIN(publication_date) AS data, COUNT(DISTINCT publication_date) AS quantas
+             FROM posts
+             WHERE company_id = ? AND creative_id IN ($marcadores) AND publication_date <> ''
+             GROUP BY creative_id",
+            array_merge([$companyId], $ids)
+        );
+        $mapa = [];
+        foreach ($linhas as $linha) {
+            if ((int) $linha['quantas'] === 1) {
+                $mapa[(int) $linha['creative_id']] = (string) $linha['data'];
+            }
+        }
+
+        return $mapa;
+    }
+
     public function contagemDoPortal(int $companyId, int $clientId): array
     {
         $linhas = $this->db->all(
