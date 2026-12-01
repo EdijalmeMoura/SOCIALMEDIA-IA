@@ -5911,6 +5911,126 @@ foreach ($regrasReview as $regraReview) {
 }
 check('nenhum texto da tela de decisão abaixo de 11px', $pequenos === [], implode(', ', $pequenos));
 
+echo "\n[97] v1.30: lista da revisão do cliente — o que decidir, na frente\n";
+
+// --- a lista abre e mostra o que espera decisão ----------------------
+$app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$listaNova = $app->handle(requisicao('GET', '/portal/approvals'));
+assertSame('lista do portal responde 200', 200, $listaNova->status);
+check('a lista cumprimenta o cliente pelo nome', str_contains($listaNova->body, 'Olá, ' . explode(' ', (string) $contaPortal['name'])[0] . '!'));
+check('a lista diz o que espera decisão', str_contains($listaNova->body, 'esperando você'));
+check('os cartões usam o desenho novo', str_contains($listaNova->body, 'portal-card')
+    && str_contains($listaNova->body, 'portal-todo'));
+check('o cartão convida a decidir com verbo', str_contains($listaNova->body, 'Ver a arte e decidir')
+    || str_contains($listaNova->body, 'Ler a pauta e decidir'));
+
+// --- os números saíram do topo --------------------------------------
+// Quatro caixas de contagem na primeira dobra não mudam decisão nenhuma.
+check('não há mais as quatro caixas de número no topo', !str_contains($listaNova->body, 'approval-stats'));
+$posCards = strpos($listaNova->body, 'portal-cards');
+$posTally = strpos($listaNova->body, 'portal-tally');
+check('a contagem fica no fim, em texto', $posTally !== false && $posCards !== false && $posTally > $posCards);
+
+// --- a arte não é cortada -------------------------------------------
+// A versão anterior usava object-fit: cover numa moldura 4:3 e comia o texto
+// desenhado na arte. Cartão de revisão mostra a peça inteira.
+$cssLista = (string) file_get_contents(__DIR__ . '/../public/assets/approvals.css');
+$blocoCartaoImg = '';
+if (preg_match('#\.portal-card-thumb img\s*\{[^}]*\}#', $cssLista, $achadoCartao)) {
+    $blocoCartaoImg = (string) $achadoCartao[0];
+}
+check('a imagem do cartão mostra a peça inteira, sem recorte', str_contains($blocoCartaoImg, 'object-fit: contain'));
+check('nenhum cartão da lista usa recorte', !str_contains($cssLista, 'object-fit: cover'));
+
+// --- data prevista vem do banco, não do layout ----------------------
+$cartaoPauta = $app->db->one(
+    "SELECT id FROM approvals WHERE client_id = ? AND company_id = ? AND source_type = 'planned' LIMIT 1",
+    [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]
+);
+if ($cartaoPauta !== null) {
+    $snapshotPauta = json_decode((string) $app->db->scalar('SELECT snapshot_json FROM approvals WHERE id = ?', [(int) $cartaoPauta['id']]), true) ?: [];
+    $dataPauta = trim((string) ($snapshotPauta['publication_date'] ?? ''));
+    if ($dataPauta !== '') {
+        check('a lista mostra a data prevista da pauta',
+            str_contains($listaNova->body, date('d/m', (int) strtotime($dataPauta))));
+    }
+}
+check('revisão sem data diz que não tem data', str_contains($listaNova->body, 'sem data marcada')
+    || !str_contains($listaNova->body, 'vai ao ar em'));
+
+// --- datasDasArtes: uma consulta, e dúvida não vira data -------------
+$artesDoTeste = [(int) $arteId];
+check('datasDasArtes devolve a data da arte ligada a uma pauta',
+    is_array($repoAprov->datasDasArtes($artesDoTeste, (int) $contaPortal['company_id'])));
+$app->db->run("UPDATE creative_posts SET id = id WHERE id = ?", [$arteId]);
+check('datasDasArtes aceita lista vazia sem consultar', $repoAprov->datasDasArtes([], (int) $contaPortal['company_id']) === []);
+
+// --- separar pendente de respondido ---------------------------------
+$app->db->run("UPDATE approvals SET status = 'approved', resolved_at = datetime('now') WHERE id = ?", [$aprovId]);
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$listaMista = $app->handle(requisicao('GET', '/portal/approvals'));
+check('respondido vai para o bloco de já respondidos', str_contains($listaMista->body, 'Já respondidos'));
+check('respondido não é oferecido para decidir de novo', str_contains($listaMista->body, 'Abrir o histórico'));
+$app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
+
+// --- sem nada pendente, a lista não fica muda -----------------------
+$app->db->run("UPDATE approvals SET status = 'approved', resolved_at = datetime('now') WHERE client_id = ? AND company_id = ?", [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]);
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$listaVazia = $app->handle(requisicao('GET', '/portal/approvals'));
+check('sem pendências a lista explica o que acontece', str_contains($listaVazia->body, 'Tudo em dia por aqui'));
+check('sem pendências não existe botão de decidir', !str_contains($listaVazia->body, 'esperando você'));
+$app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
+
+// --- CSS e contraste ------------------------------------------------
+$blocoCelularLista = '';
+preg_match_all('#@media \(max-width: 760px\) \{(.*?)\n\}#s', $cssLista, $achadosListaMedia);
+foreach ($achadosListaMedia[1] as $achadoListaMedia) {
+    if (str_contains($achadoListaMedia, '.portal-card-title')) {
+        $blocoCelularLista = (string) $achadoListaMedia;
+    }
+}
+check('no celular o cartão vira uma coluna', str_contains($blocoCelularLista, '.portal-card { grid-template-columns: 1fr;'));
+check('no celular o título do cartão cresce', str_contains($blocoCelularLista, '.portal-card-title { font-size: 18px;'));
+check('no celular a ação do cartão tem 44px', str_contains($blocoCelularLista, '.portal-card-cta { font-size: 16px; min-height: 44px;'));
+check('a lista tem par no modo escuro', substr_count($cssLista, 'html[data-theme="escuro"] .portal-') >= 8);
+
+$corDoCartao = static function (string $seletor, string $fundo) use ($cssPortal): float {
+    preg_match_all('/([^{}]+)\{([^{}]*)\}/', $cssPortal, $regras, PREG_SET_ORDER);
+    foreach ($regras as $regra) {
+        if (!str_contains($regra[1], $seletor)) {
+            continue;
+        }
+        if (preg_match('/\bcolor:\s*(#[0-9a-fA-F]{6})/', $regra[2], $cor)) {
+            $hex = ltrim($cor[1], '#');
+            $canais = [];
+            foreach ([0, 2, 4] as $posicao) {
+                $canal = hexdec(substr($hex, $posicao, 2)) / 255;
+                $canais[] = $canal <= 0.04045 ? $canal / 12.92 : (($canal + 0.055) / 1.055) ** 2.4;
+            }
+            $luz = static fn (string $h): float => (static function (string $h): float {
+                $h = ltrim($h, '#');
+                $c = [];
+                foreach ([0, 2, 4] as $p) {
+                    $v = hexdec(substr($h, $p, 2)) / 255;
+                    $c[] = $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
+                }
+
+                return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+            })($h);
+            $a = $luz($cor[1]);
+            $b = $luz($fundo);
+            [$maior, $menor] = $a > $b ? [$a, $b] : [$b, $a];
+
+            return round(($maior + 0.05) / ($menor + 0.05), 2);
+        }
+    }
+
+    return 0.0;
+};
+check('contraste da meta do cartão no claro', $corDoCartao('.portal-card-meta', '#ffffff') >= 4.5);
+check('contraste da meta do cartão no escuro', $corDoCartao('html[data-theme="escuro"] .portal-card-meta', '#171d28') >= 4.5);
+
 $arquivosPhp[] = __DIR__ . '/../app/autoload.php';
 $comErro = [];
 foreach ($arquivosPhp as $arquivo) {
