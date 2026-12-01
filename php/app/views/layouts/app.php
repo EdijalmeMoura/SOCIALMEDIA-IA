@@ -196,6 +196,9 @@ $voltarParaAgencia = (string) ($current_path ?? '/dashboard');
   </aside>
 
   <div class="main-area">
+    <?php /* Primeiro Tab da página: pula o menu inteiro e cai no conteúdo.
+             Só aparece com teclado (.skip-to-content:focus). */ ?>
+    <a class="skip-to-content" href="#conteudo">Pular para o conteúdo</a>
     <header class="topbar">
       <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar">☰</button>
       <div class="breadcrumb"><a href="<?= e($config->url('/dashboard')) ?>">Workspace</a><span>/</span><?= e($title ?? 'Visão geral') ?></div>
@@ -212,7 +215,7 @@ $voltarParaAgencia = (string) ($current_path ?? '/dashboard');
         <span class="top-avatar"><?= e($iniciais !== '' ? $iniciais : 'U') ?></span>
       </div>
     </header>
-    <main class="page-content">
+    <main class="page-content" id="conteudo" tabindex="-1">
       <?php foreach ($flashes as $flash): ?>
         <div class="alert <?= $flash['type'] === 'error' ? 'error-alert' : '' ?>"><?= e($flash['message']) ?></div>
       <?php endforeach; ?>

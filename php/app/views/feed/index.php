@@ -206,7 +206,7 @@ ob_start();
         <span>↕ Nova ordem pronta para salvar</span>
         <button class="button primary tiny" type="button" id="feedSaveOrder">Salvar ordem</button>
         <button class="feed-cancel" type="button" id="feedCancelOrder">Cancelar</button>
-        <small id="feedSaveMessage" role="status"></small>
+        <small id="feedSaveMessage" role="status" aria-live="polite"></small>
       </div>
 
       <p class="feed-footnote"><span>ⓘ</span> A grade é uma prévia interna: datas editoriais são recomendações e nada aqui é

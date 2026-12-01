@@ -15,7 +15,7 @@ Port do produto para **PHP 8.0+ puro**, pensado para hospedagem compartilhada
 
 ## Baixar o pacote pronto
 
-**Última versão: [`php-v1.27`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27)** — todos os módulos,
+**Última versão: [`php-v1.28`](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.28)** — todos os módulos,
 incluindo Meta (conexões e publicação real) e IA com os modelos atuais da OpenAI.
 
 > **O pacote não está anexado como asset das releases** (o upload de binário
@@ -27,6 +27,7 @@ incluindo Meta (conexões e publicação real) e IA com os modelos atuais da Ope
 
 | Versão | O que entrou | Release | Pacote |
 |---|---|---|---|
+| **v1.28** | **Acabamento em todo o produto**: **nenhum CSS lê abaixo de 11 px** (eram 113 declarações entre 7 e 10 px no `app.css` e dezenas nos outros arquivos), **foco de teclado visível em tudo que é clicável** (approvals e reports não tinham nenhum), **alvos de 44 px no celular** e **"Pular para o conteúdo"** em toda tela — com teste que reprova qualquer fonte ilegível futura | [php-v1.28](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.28) | [`SOCIALMEDIA-IA-php-v1.28.zip`](downloads/SOCIALMEDIA-IA-php-v1.28.zip) |
 | **v1.27** | **As quatro telas que faltavam**: **Clientes** com busca e status **no servidor** (o filtro era só JS e sumia ao recarregar), **Planejamento** com busca, marca e ordem nos calendários, **Aprovações** com busca e limite na lista de envio (despejava todas as pautas numa coluna de rádio) e **Relatórios** com data em pt-BR, a linha "sem rede informada" na tabela e o CSV levando rede e consumo de IA | [php-v1.27](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.27) | [`SOCIALMEDIA-IA-php-v1.27.zip`](downloads/SOCIALMEDIA-IA-php-v1.27.zip) |
 | **v1.26** | **Feed 2.0**: a grade era montada **só arrastando**, e arrastar do HTML5 não existe no celular — agora cada item tem **↑ ↓ ⇤ ⇥** (mover um passo, para o começo ou para o fim) que gravam na hora; as **fontes** (artes e pautas fora da grade) pararam de despejar tudo, com **busca**, **12 por vez**, **"mostrando X de Y"** e **"ver todas"**; **miniatura de verdade** das artes; e a tela inteira ganhou **fonte legível** (era 7–9 px) e **par no modo escuro** | [php-v1.26](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.26) | [`SOCIALMEDIA-IA-php-v1.26.zip`](downloads/SOCIALMEDIA-IA-php-v1.26.zip) |
 | **v1.25** | **Visão geral 2.0**: o dashboard deixou de ser a ficha técnica da instalação e passou a mostrar o **trabalho** — posts à frente, revisões com o cliente (e as paradas há mais de 3 dias), fila da agenda com vencidos e rascunhos — com bloco **"Pede atenção agora"**, as próximas publicações, a fila e os atalhos com número | [php-v1.25](https://github.com/EdijalmeMoura/SOCIALMEDIA-IA/releases/tag/php-v1.25) | [`SOCIALMEDIA-IA-php-v1.25.zip`](downloads/SOCIALMEDIA-IA-php-v1.25.zip) |
@@ -85,6 +86,26 @@ git archive --format=zip -o socialai-php.zip HEAD:php
 
 ### Descrição de cada módulo
 
+- **v1.28 — O acabamento que faltava em todas as telas.**
+  Depois de modernizar módulo por módulo, sobrou o que atravessa o produto
+  inteiro — e que ninguém vê num módulo só:
+  **tipografia**: o `app.css` tinha **113 declarações entre 7 e 10 px** e os
+  CSS de Aprovações, Meta, Relatórios e Instalador repetiam o padrão. Todo texto
+  de leitura agora tem no mínimo **11 px**; só o selo sobre a miniatura do Feed
+  e o rótulo do polegar seguem em 9 px, porque são desenho sobre a imagem, não
+  leitura — e a exceção está nomeada no teste;
+  **foco de teclado**: `approvals.css` e `reports.css` **não tinham nenhum**
+  `:focus-visible`. Agora é regra global para link, botão, select, checkbox,
+  radio e `[tabindex]`, com tom claro no modo escuro (o azul da marca perde
+  contraste no fundo escuro);
+  **alvos de toque**: botões de 24–30 px (fechar a gaveta, ícones do topo,
+  abas, atalhos) passam a **44 px no celular**, sem mexer no tamanho visual
+  de quem usa mouse;
+  **"Pular para o conteúdo"**: primeiro Tab da página, invisível até receber
+  foco — antes, chegar ao conteúdo pelo teclado exigia atravessar o menu
+  inteiro em toda navegação;
+  **anúncio de mudança**: a mensagem "Salvando…/Ordem salva" da grade do Feed
+  agora é `aria-live`, então o leitor de tela avisa em vez de mudar em silêncio.
 - **v1.27 — As quatro telas que faltavam.**
   Com Estúdio, Agenda, Feed e a visão geral modernizados, sobravam quatro
   telas intocadas — e cada uma tinha um defeito de fundo, não de acabamento:

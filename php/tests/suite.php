@@ -5568,6 +5568,84 @@ check('CSS da busca de envio tem par no escuro', str_contains($cssAprov, 'html[d
 $cssRel = (string) file_get_contents(__DIR__ . '/../public/assets/reports.css');
 check('CSS de rede sem aviso tem par no escuro', str_contains($cssRel, 'html[data-theme="escuro"] .report-network-row.is-unassigned'));
 
+echo "\n[95] v1.28: acabamento — tipografia, alvo de toque e foco de teclado\n";
+$logar($app, $idUsuario);
+
+// --- nenhum CSS do produto lê abaixo de 11px ------------------------
+// Exceção declarada: selo e sobrescrito dentro do card da grade do Feed
+// (é desenho sobre a miniatura, não texto de leitura) e o rótulo do
+// cartão de crédito do instalador. Qualquer outro caso abaixo de 11px
+// reprova — foi assim que o painel de fontes ficou em 7px até a v1.26.
+$excecoesPx = ['.tile-badge', '.placeholder-network'];
+foreach (glob(__DIR__ . '/../public/assets/*.css') as $arquivoCss) {
+    $cssArquivo = (string) file_get_contents($arquivoCss);
+    $curto = basename($arquivoCss);
+    preg_match_all('/([^{}]+)\{([^{}]*)\}/', $cssArquivo, $regrasCss, PREG_SET_ORDER);
+    $culpados = [];
+    foreach ($regrasCss as $regraCss) {
+        if (!preg_match('/font-size:\s*([0-9.]+)px/', $regraCss[2], $valorCss)) {
+            continue;
+        }
+        if ((float) $valorCss[1] >= 11) {
+            continue;
+        }
+        $seletorCss = trim(explode("\n", $regraCss[1])[count(explode("\n", $regraCss[1])) - 1]);
+        $isento = false;
+        foreach ($excecoesPx as $excecaoPx) {
+            if (str_contains($seletorCss, $excecaoPx)) {
+                $isento = true;
+            }
+        }
+        if (!$isento) {
+            $culpados[] = $seletorCss . ' @ ' . $valorCss[1] . 'px';
+        }
+    }
+    check('CSS ' . $curto . ' não lê abaixo de 11px' . ($culpados === [] ? '' : ' (' . implode(', ', array_slice($culpados, 0, 3)) . ')'),
+        $culpados === []);
+}
+
+// --- foco de teclado em todas as telas ------------------------------
+$cssBase = (string) file_get_contents(__DIR__ . '/../public/assets/app.css');
+check('foco visível é regra global, não caso a caso',
+    str_contains($cssBase, 'a:focus-visible') && str_contains($cssBase, 'button:focus-visible')
+    && str_contains($cssBase, 'select:focus-visible'));
+check('foco visível tem par no modo escuro', str_contains($cssBase, 'html[data-theme="escuro"] button:focus-visible'));
+check('CSS base não tem só dois focos avulsos', substr_count($cssBase, 'focus-visible') >= 6);
+
+// --- pular o menu com o teclado -------------------------------------
+$telaPular = $app->handle(requisicao('GET', '/dashboard'));
+check('toda tela oferece "pular para o conteúdo"', str_contains($telaPular->body, 'skip-to-content')
+    && str_contains($telaPular->body, 'Pular para o conteúdo'));
+check('o alvo do link existe e recebe foco', str_contains($telaPular->body, 'id="conteudo"')
+    && str_contains($telaPular->body, '<main class="page-content" id="conteudo" tabindex="-1">'));
+check('o link de pular fica escondido até receber foco', str_contains($cssBase, '.skip-to-content')
+    && str_contains($cssBase, '.skip-to-content:focus { left: 0; }'));
+
+// --- alvos de toque no celular --------------------------------------
+check('alvos pequenos crescem para 44px no celular',
+    str_contains($cssBase, '.icon-button, .theme-toggle { width: 44px; height: 44px; }')
+    && str_contains($cssBase, '.nav-link { height: 44px; }'));
+check('o botão de fechar a gaveta é tocável', str_contains($cssBase, '.sidebar-close { width: 44px; height: 44px;'));
+
+// --- o que o JS atualiza é anunciado --------------------------------
+$telaGrade = $app->handle(requisicao('GET', '/feed', [], ['client_id' => (string) $clientePlano]));
+check('mensagem de salvar a ordem é anunciada', str_contains($telaGrade->body, 'id="feedSaveMessage" role="status" aria-live="polite"'));
+check('a grade tem rótulo de grupo nos botões de mover', str_contains($telaGrade->body, 'class="tile-move" role="group"'));
+
+// --- imagens decorativas não repetem o texto ------------------------
+$telaEstudio = $app->handle(requisicao('GET', '/studio'));
+check('cartão do estúdio tem rótulo próprio',
+    (bool) preg_match('/aria-label="Abrir [^"]+"/', $telaEstudio->body));
+// Se a arte tiver imagem, o <img> dentro do cartão é decorativo: repetir
+// o título no alt faria o leitor de tela dizer a mesma frase duas vezes.
+preg_match_all('/<img[^>]*studio\/files[^>]*>/', $telaEstudio->body, $imgsEstudio);
+$todasDecorativas = array_reduce($imgsEstudio[0], static fn (bool $ok, string $tag): bool => $ok && str_contains($tag, 'alt=""'), true);
+check('miniatura de arte com imagem é decorativa (' . count($imgsEstudio[0]) . ' encontrada(s))', $todasDecorativas);
+// E o código-fonte garante o alt vazio mesmo com a demo sem imagem.
+$fonteEstudio = (string) file_get_contents(__DIR__ . '/../app/views/studio/index.php');
+check('o alt vazio é intencional no código, não acidente', str_contains($fonteEstudio, 'alt="" loading="lazy"')
+    && str_contains($fonteEstudio, 'o alt repetiria a mesma frase'));
+
 echo "\n[72] Sintaxe de todos os arquivos PHP\n";
 $arquivosPhp = [];
 $iterador = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../app', FilesystemIterator::SKIP_DOTS));

@@ -335,6 +335,8 @@ ob_start();
              style="aspect-ratio: <?= (int) $arte['canvas_width'] ?> / <?= (int) $arte['canvas_height'] ?>; background: <?= e((string) $arte['background_color']) ?>"
              aria-label="Abrir <?= e($tituloArte) ?>">
             <?php if ($arte['image_path']): ?>
+              <?php /* O botão que envolve a imagem já tem aria-label com o
+                       título; aqui o alt repetiria a mesma frase duas vezes. */ ?>
               <img src="<?= e($config->url('/studio/files?file=' . rawurlencode((string) $arte['image_path']))) ?>"
                    alt="" loading="lazy" width="<?= (int) $arte['canvas_width'] ?>" height="<?= (int) $arte['canvas_height'] ?>">
             <?php else: ?>
