@@ -210,3 +210,262 @@ html[data-theme="escuro"] .approval-send-tools input[type="search"] {
 }
 html[data-theme="escuro"] .approval-send-info { color: #a9b1c9; }
 html[data-theme="escuro"] .approval-send-info a { color: #9aa8f0; }
+
+/* ==================================================================== *
+ * v1.29 — tela de aprovação do cliente (portal) no formato de decisão.
+ *
+ * A tela antiga era uma lista: arte, textos, dois formulários empilhados e
+ * histórico — tudo do mesmo tamanho. A decisão ficava no meio de dois campos
+ * de texto, e no celular o botão "Aprovar" aparecia depois de dois formulários.
+ *
+ * Agora: três colunas no desktop (peça · conteúdo · decisão), uma no celular,
+ * com a decisão logo abaixo da peça. A referência do cliente usa letra
+ * pequena; aqui o celular é o caso principal, então a partir de 760px os
+ * textos de leitura sobem de 13–14px para 15–16px.
+ * ==================================================================== */
+.review-shell { display: grid; gap: 14px; }
+
+/* --- trilha de etapas ---------------------------------------------- */
+.review-top-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.review-top-line b { font-size: 13px; color: #3c4356; font-weight: 700; }
+.review-step {
+  width: 26px; height: 26px; flex: 0 0 auto; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 800;
+  background: #eef0f6; color: #8b90a0; border: 2px solid #e4e7f0;
+}
+.review-step.is-now { background: #2f7d52; border-color: #2f7d52; color: #fff; }
+.review-step.is-done { background: #e8f5ee; border-color: #cbe8d9; color: #2f7d52; }
+.review-rule { flex: 1 1 40px; height: 1px; background: #e2e5ee; min-width: 24px; }
+.review-top-hint { margin: 10px 0 0; font-size: 13px; color: #6f7686; line-height: 1.5; }
+.review-alert { margin: 0; }
+
+/* --- o cartão de três colunas -------------------------------------- */
+/* A ordem no HTML é peça · decisão · texto, porque no celular é assim que se
+ * lê. No desktop as áreas recolocam o texto no meio, como na referência.
+ * Usar "order" aqui seria pior: a leitura de quem usa leitor de tela sairia
+ * diferente da leitura de quem enxerga. */
+.review-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.05fr);
+  grid-template-areas: 'piece decision copy';
+  gap: 0; background: #fff; border: 1px solid #e6e9f0; border-radius: 14px;
+  overflow: hidden; box-shadow: 0 10px 30px rgba(31, 42, 77, .05);
+}
+.review-piece { grid-area: piece; }
+.review-decision { grid-area: decision; }
+.review-copy { grid-area: copy; }
+.review-card > section, .review-card > aside { padding: 18px; min-width: 0; }
+.review-card > .review-copy, .review-card > .review-decision { border-left: 1px solid #eef0f5; }
+
+/* --- coluna 1: a peça ---------------------------------------------- */
+.review-piece { display: flex; flex-direction: column; gap: 14px; }
+.review-piece-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.review-count {
+  font-size: 12px; font-weight: 700; color: #4b5468; background: #f2f4f9;
+  border-radius: 6px; padding: 5px 9px;
+}
+.review-channel {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+  color: #3c4356; background: #f7f8fc; border: 1px solid #eaecf3; border-radius: 6px; padding: 4px 9px;
+}
+.review-channel i { font-style: normal; color: #c8560f; }
+.review-status { margin-left: auto; }
+
+.review-stage {
+  border-radius: 10px; overflow: hidden; background: #f3f4f8;
+  display: grid; place-items: center; min-height: 220px;
+}
+.review-image { width: 100%; height: auto; display: block; object-fit: contain; background: #fff; }
+.review-no-media {
+  padding: 26px 20px; display: flex; flex-direction: column; gap: 8px; text-align: center;
+  align-items: center; color: #3c4356;
+}
+.review-no-media-tag {
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #4a58c4;
+  background: #eef0ff; border-radius: 5px; padding: 4px 7px;
+}
+.review-no-media b { font-size: 16px; line-height: 1.35; }
+.review-no-media small { font-size: 13px; color: #77808f; line-height: 1.5; max-width: 30ch; }
+
+.review-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+.review-facts > div { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+.review-fact-icon {
+  width: 26px; height: 26px; flex: 0 0 auto; border-radius: 7px; background: #f2f4f9;
+  display: grid; place-items: center; color: #6b7484; font-size: 13px;
+}
+.review-facts small { display: block; font-size: 12px; color: #77808f; margin-bottom: 2px; }
+.review-facts b { font-size: 13px; color: #2b3244; line-height: 1.35; font-weight: 700; }
+.review-facts-inline { margin-top: 16px; padding-top: 14px; border-top: 1px solid #f0f2f7; }
+
+/* --- coluna 2: o conteúdo escrito ---------------------------------- */
+.review-copy h2, .review-decision h2, .review-progress h2, .review-summary h2 {
+  font: 800 16px Manrope, sans-serif; letter-spacing: -.3px; margin: 0 0 8px; color: #232a3b;
+}
+.review-copy h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #82889a; margin: 16px 0 4px; }
+.review-copy p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; color: #3c4356; }
+.review-copy-title { font-weight: 700; font-size: 15px; }
+.review-copy-muted { color: #6f7686; }
+.review-caption { margin-top: 16px; border: 1px solid #eaeef6; background: #f8f9fd; border-radius: 9px; padding: 12px; }
+.review-caption-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.review-caption-head h3 { margin: 0; }
+.review-copy-button {
+  border: 0; background: transparent; color: #4a58c4; font-size: 12px; font-weight: 700;
+  padding: 6px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.review-copy-button:hover { background: #eef0ff; }
+.review-caption-body { margin-top: 8px; font-size: 14px; line-height: 1.6; color: #3c4356; white-space: pre-line; }
+
+/* --- coluna 3: a decisão ------------------------------------------- */
+.review-decision { display: flex; flex-direction: column; gap: 12px; }
+.review-decision-hint { margin: 0; font-size: 13px; color: #6f7686; line-height: 1.55; }
+.review-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.review-choice {
+  border-radius: 12px; padding: 16px 10px; display: flex; flex-direction: column;
+  align-items: center; gap: 4px; cursor: pointer; border: 2px solid #dfe6e2;
+  background: #f4f9f6; color: #235c3f; transition: transform .14s, box-shadow .14s, border-color .14s;
+}
+.review-choice span { font-size: 24px; line-height: 1; }
+.review-choice b { font-size: 15px; font-weight: 800; }
+.review-choice small { font-size: 12px; opacity: .85; }
+.review-choice:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(31, 42, 77, .09); }
+.review-choice:focus-visible { outline: 3px solid #455fe3; outline-offset: 2px; }
+.review-choice.is-approve { border-color: #cfe7db; }
+.review-choice.is-changes { background: #fdf3f3; border-color: #f2d9d9; color: #96322f; }
+
+.review-form, .review-comment-form, .review-reject-form { display: grid; gap: 10px; }
+.review-form .field, .review-comment-form .field, .review-reject-form .field { font-size: 12px; }
+.review-adjust {
+  border: 1px solid #eadfdf; background: #fdf7f7; border-radius: 10px;
+  padding: 12px; display: grid; gap: 10px;
+}
+.review-submit { justify-self: stretch; }
+.review-note { margin: 0; font-size: 12px; color: #77808f; line-height: 1.5; }
+.review-reject {
+  border: 0; background: none; color: #7a8291; font-size: 12px; text-decoration: underline;
+  cursor: pointer; padding: 8px 4px; align-self: flex-start;
+}
+.review-reject:hover { color: #96322f; }
+.review-reject-form {
+  border: 1px solid #f0dada; background: #fdf6f6; border-radius: 10px; padding: 12px;
+}
+
+/* --- rodapé: andamento e resumo ------------------------------------ */
+.review-footer-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+.review-progress, .review-summary { padding: 18px; }
+.review-track { list-style: none; margin: 14px 0 0; padding: 0; display: flex; gap: 0; }
+.review-track-step { flex: 1 1 0; position: relative; display: flex; flex-direction: column; gap: 3px; padding-top: 24px; min-width: 0; }
+.review-track-step:before { content: ''; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: #e7eaf2; }
+.review-track-step:first-child:before { left: 50%; }
+.review-track-step:last-child:before { right: 50%; }
+.review-track-step.is-done:before { background: #bfe3d1; }
+.review-track-dot {
+  position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+  width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  border: 3px solid #d8dce7; box-sizing: border-box;
+}
+.review-track-step.is-done .review-track-dot { border-color: #2f7d52; background: #2f7d52; }
+.review-track-step.is-att .review-track-dot { border-color: #b4772a; background: #fdf3e3; }
+.review-track-step.is-next .review-track-dot { border-color: #455fe3; background: #eef0ff; }
+.review-track-step b { font-size: 12px; color: #3c4356; text-align: center; }
+.review-track-step small { font-size: 11px; color: #82889a; text-align: center; }
+.review-track-step.is-next b { color: #3a4bbf; }
+.review-progress .review-note { margin-top: 12px; }
+
+.review-summary-list { margin: 0; display: grid; gap: 10px; }
+.review-summary-list > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.review-summary-list dt { font-size: 12px; color: #77808f; }
+.review-summary-list dd { margin: 0; font-size: 13px; font-weight: 700; color: #2b3244; text-align: right; }
+.review-summary h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #82889a; margin: 16px 0 4px; }
+.review-channels { margin: 0; font-size: 13px; color: #3c4356; }
+.review-reassure {
+  margin: 16px 0 0; padding: 10px 12px; border-radius: 9px; background: #f1f8f4;
+  border: 1px solid #d7ecdf; font-size: 12.5px; color: #235c3f; line-height: 1.5;
+  display: flex; gap: 8px; align-items: flex-start;
+}
+
+/* --- adaptação: tablet e celular ----------------------------------- */
+@media (max-width: 1080px) {
+  .review-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'piece decision' 'copy copy'; }
+  .review-copy { border-left: 0 !important; border-top: 1px solid #eef0f5; }
+  .review-footer-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  /* No celular a ordem importa: peça → decisão → texto de apoio. */
+  .review-card { grid-template-columns: 1fr; grid-template-areas: 'piece' 'decision' 'copy'; border-radius: 12px; }
+  .review-card > section, .review-card > aside { padding: 14px; }
+  .review-copy { border-left: 0 !important; border-top: 1px solid #eef0f5; }
+  .review-stage { min-height: 0; }
+
+  /* Letra maior: o celular é onde o cliente lê de verdade. */
+  .review-top-line b { font-size: 14px; }
+  .review-top-hint { font-size: 15px; }
+  .review-count, .review-channel, .review-status { font-size: 13px; }
+  .review-copy h2, .review-decision h2, .review-progress h2, .review-summary h2 { font-size: 18px; }
+  .review-copy p, .review-caption-body { font-size: 16px; line-height: 1.65; }
+  .review-copy-title { font-size: 17px; }
+  .review-copy h3 { font-size: 13px; }
+  .review-facts small, .review-summary-list dt, .review-progress .review-note,
+  .review-decision-hint, .review-note { font-size: 14px; }
+  .review-facts b, .review-summary-list dd, .review-channels { font-size: 15px; }
+  .review-no-media b { font-size: 18px; }
+  .review-no-media small { font-size: 15px; }
+  .review-track-step b { font-size: 13px; }
+  .review-track-step small { font-size: 12px; }
+  .review-reassure { font-size: 14px; }
+
+  /* Decisão: alvos grandes, um por linha, na ordem em que a pessoa decide. */
+  .review-choices { grid-template-columns: 1fr; gap: 12px; }
+  .review-choice { padding: 20px 12px; }
+  .review-choice span { font-size: 30px; }
+  .review-choice b { font-size: 18px; }
+  .review-choice small { font-size: 14px; }
+  .review-submit { height: 48px; font-size: 16px; }
+  .review-form .field, .review-comment-form .field, .review-reject-form .field { font-size: 14px; }
+  .review-form textarea, .review-comment-form textarea, .review-reject-form textarea { font-size: 16px; }
+  .review-reject { font-size: 14px; padding: 12px 4px; }
+  .review-track-step b, .review-track-step small { white-space: normal; }
+}
+
+/* Modo escuro: cada superfície nova ganha par (texto claro sobre #171d28). */
+html[data-theme="escuro"] .review-card { background: #171d28; border-color: #2b3346; }
+html[data-theme="escuro"] .review-card > .review-copy,
+html[data-theme="escuro"] .review-card > .review-decision { border-color: #262e40; }
+html[data-theme="escuro"] .review-top-line b { color: #dbe1f5; }
+html[data-theme="escuro"] .review-top-hint { color: #a9b1c9; }
+html[data-theme="escuro"] .review-step { background: #232b3c; border-color: #2f3750; color: #a9b1c9; }
+html[data-theme="escuro"] .review-step.is-now { background: #3f8f63; border-color: #3f8f63; color: #fff; }
+html[data-theme="escuro"] .review-step.is-done { background: #22362c; border-color: #34503f; color: #a8dcc0; }
+html[data-theme="escuro"] .review-rule { background: #2b3346; }
+html[data-theme="escuro"] .review-count { background: #232b3c; color: #dbe1f5; }
+html[data-theme="escuro"] .review-channel { background: #1e2534; border-color: #2b3346; color: #dbe1f5; }
+html[data-theme="escuro"] .review-stage { background: #1b2230; }
+html[data-theme="escuro"] .review-no-media { color: #dbe1f5; }
+html[data-theme="escuro"] .review-no-media small { color: #a9b1c9; }
+html[data-theme="escuro"] .review-fact-icon { background: #232b3c; color: #a9b1c9; }
+html[data-theme="escuro"] .review-facts small,
+html[data-theme="escuro"] .review-summary-list dt,
+html[data-theme="escuro"] .review-note,
+html[data-theme="escuro"] .review-decision-hint { color: #a9b1c9; }
+html[data-theme="escuro"] .review-facts b,
+html[data-theme="escuro"] .review-summary-list dd,
+html[data-theme="escuro"] .review-channels { color: #e4e8f5; }
+html[data-theme="escuro"] .review-copy h2, html[data-theme="escuro"] .review-decision h2,
+html[data-theme="escuro"] .review-progress h2, html[data-theme="escuro"] .review-summary h2 { color: #eef1f9; }
+html[data-theme="escuro"] .review-copy p, html[data-theme="escuro"] .review-caption-body { color: #cfd6e6; }
+html[data-theme="escuro"] .review-caption { background: #1e2534; border-color: #2b3346; }
+html[data-theme="escuro"] .review-copy-button { color: #b3bcf6; }
+html[data-theme="escuro"] .review-choice.is-approve { background: #1f3229; border-color: #2f5041; color: #bde6cd; }
+html[data-theme="escuro"] .review-choice.is-changes { background: #332323; border-color: #4f3333; color: #f3c3c0; }
+html[data-theme="escuro"] .review-adjust { background: #2b2222; border-color: #4a3636; }
+html[data-theme="escuro"] .review-reject { color: #a9b1c9; }
+html[data-theme="escuro"] .review-reject-form { background: #2b2222; border-color: #4a3636; }
+html[data-theme="escuro"] .review-track-step:before { background: #2b3346; }
+html[data-theme="escuro"] .review-track-step.is-done:before { background: #3a6650; }
+html[data-theme="escuro"] .review-track-dot { border-color: #3a4356; background: #171d28; }
+html[data-theme="escuro"] .review-track-step.is-done .review-track-dot { border-color: #57b183; background: #57b183; }
+html[data-theme="escuro"] .review-track-step.is-att .review-track-dot { border-color: #d9a15c; background: #332a1c; }
+html[data-theme="escuro"] .review-track-step.is-next .review-track-dot { border-color: #8a93e8; background: #232b3c; }
+html[data-theme="escuro"] .review-track-step b { color: #dbe1f5; }
+html[data-theme="escuro"] .review-track-step small { color: #a9b1c9; }
+html[data-theme="escuro"] .review-track-step.is-next b { color: #b3bcf6; }
+html[data-theme="escuro"] .review-reassure { background: #1f3229; border-color: #2f5041; color: #bde6cd; }

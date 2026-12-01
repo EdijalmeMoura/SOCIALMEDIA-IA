@@ -141,6 +141,16 @@ final class PortalController
         }
         $snapshot = json_decode((string) $aprovacao['snapshot_json'], true) ?: [];
         $midia = (string) ($snapshot['export_path'] ?? $snapshot['image_path'] ?? '');
+        $aprovacoes = $this->repo->listaDoPortal($empresa, (int) $conta['client_id']);
+
+        // Data prevista: a pauta tem data no snapshot; a arte não tem data
+        // própria, então herda a da pauta de onde nasceu — e só quando a
+        // ligação é inequívoca (uma pauta ligada àquela arte). Sem isso, a
+        // tela não mostra data nenhuma em vez de mostrar uma inventada.
+        $dataPrevista = trim((string) ($snapshot['publication_date'] ?? ''));
+        if ($dataPrevista === '' && $aprovacao['source_type'] === 'creative' && (int) ($aprovacao['creative_id'] ?? 0) > 0) {
+            $dataPrevista = (string) ($this->repo->dataDaArte((int) $aprovacao['creative_id'], $empresa) ?? '');
+        }
 
         return $this->render('portal/detail', [
             'conta' => $conta,
@@ -149,6 +159,10 @@ final class PortalController
             'midia' => $midia !== '' ? $this->config->url('/portal/approvals/' . (int) $aprovacao['id'] . '/media/' . $midia) : null,
             'comentarios' => $this->repo->comentarios((int) $aprovacao['id'], $empresa),
             'eventos' => $this->repo->eventos((int) $aprovacao['id'], $empresa),
+            'posicao' => $this->posicaoNaFila($aprovacoes, (int) $aprovacao['id']),
+            'total_cliente' => count($aprovacoes),
+            'pendentes_cliente' => count(array_filter($aprovacoes, static fn (array $a): bool => (string) $a['status'] === 'pending')),
+            'data_prevista' => $dataPrevista !== '' ? $dataPrevista : null,
             'aviso' => (string) ($req->input('responded') ?? '') === '1' ? 'Resposta enviada. A agência já foi avisada.' : null,
             'erro' => $req->input('erro'),
         ], $req);
@@ -340,6 +354,28 @@ final class PortalController
     private function voltarErro(int $id, string $mensagem): Response
     {
         return Response::redirect($this->config->url('/portal/approvals/' . $id . '?erro=' . rawurlencode($mensagem)));
+    }
+
+    /**
+     * Onde este conteúdo está na fila do cliente.
+     *
+     * A lista do portal põe as pendências primeiro, então a posição mostrada
+     * ("Conteúdo 2 de 3") segue a mesma ordem que o cliente vê na tela
+     * anterior — não uma numeração paralela.
+     *
+     * @param array<int,array<string,mixed>> $aprovacoes
+     * @return array{indice:int,total:int}
+     */
+    private function posicaoNaFila(array $aprovacoes, int $id): array
+    {
+        $total = count($aprovacoes);
+        foreach (array_values($aprovacoes) as $indice => $linha) {
+            if ((int) $linha['id'] === $id) {
+                return ['indice' => $indice + 1, 'total' => $total];
+            }
+        }
+
+        return ['indice' => 0, 'total' => $total];
     }
 
     private function naoEncontrado(array $conta, Request $req): Response

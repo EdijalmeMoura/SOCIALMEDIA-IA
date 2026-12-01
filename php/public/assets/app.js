@@ -157,4 +157,45 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   });
+
+  /* --- Portal: pedir ajustes e copiar a legenda ---------------------
+   *
+   * "Pedir ajustes" é o único botão de decisão que precisa de texto: em vez
+   * de mostrar a caixa sempre aberta (que assusta e ocupa a tela no celular),
+   * ele abre o campo com o foco dentro. "Rejeitar" fica escondido atrás de um
+   * link, porque é a saída rara.
+   */
+  const revelar = (gatilho, alvo, focar) => {
+    if (!gatilho || !alvo) return;
+    gatilho.addEventListener('click', () => {
+      const aberto = alvo.hidden;
+      alvo.hidden = !aberto;
+      gatilho.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+      if (aberto && focar) document.getElementById(focar)?.focus();
+    });
+  };
+  revelar(document.getElementById('pedirAjustes'), document.getElementById('ajustes'), 'corpoAjustes');
+  revelar(document.getElementById('abrirRejeitar'), document.getElementById('rejeitar'), 'motivoRejeicao');
+
+  document.querySelectorAll('[data-copy-caption]').forEach((botao) => {
+    botao.addEventListener('click', async () => {
+      const alvo = document.getElementById(botao.dataset.copyTarget || '');
+      if (!alvo) return;
+      const texto = alvo.innerText.trim();
+      const rotuloOriginal = botao.textContent;
+      try {
+        await navigator.clipboard.writeText(texto);
+        botao.textContent = '✓ Copiado';
+      } catch (_erro) {
+        // Navegador antigo ou sem permissão: seleciona o texto para copiar à mão.
+        const intervalo = document.createRange();
+        intervalo.selectNodeContents(alvo);
+        const selecao = window.getSelection();
+        selecao.removeAllRanges();
+        selecao.addRange(intervalo);
+        botao.textContent = 'Selecionado — use Ctrl+C';
+      }
+      window.setTimeout(() => { botao.textContent = rotuloOriginal; }, 2400);
+    });
+  });
 });

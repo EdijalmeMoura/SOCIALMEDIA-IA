@@ -5657,6 +5657,179 @@ foreach ($iterador as $arquivo) {
 foreach (glob(__DIR__ . '/../public/*.php') ?: [] as $entrada) {
     $arquivosPhp[] = $entrada;
 }
+echo "\n[96] v1.29: tela de aprovação do cliente — decisão em três colunas\n";
+
+// A revisão foi respondida nos blocos anteriores; a tela de decisão só
+// aparece enquanto há decisão a tomar.
+$app->db->run("UPDATE approvals SET status = 'pending', resolved_at = NULL WHERE id = ?", [$aprovId]);
+
+// --- a tela carrega com o desenho novo -------------------------------
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$telaNova = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
+assertSame('tela de decisão responde 200', 200, $telaNova->status);
+foreach (['review-card', 'review-piece', 'review-copy', 'review-decision', 'review-choices',
+          'review-progress', 'review-summary', 'review-track'] as $classeNova) {
+    check('a tela monta a coluna ' . $classeNova, str_contains($telaNova->body, $classeNova));
+}
+check('a faixa de etapas nomeia as três fases',
+    str_contains($telaNova->body, 'Aprovação de criativos') && str_contains($telaNova->body, 'Histórico')
+    && str_contains($telaNova->body, 'Publicações'));
+check('a etapa de histórico tem âncora na página', str_contains($telaNova->body, 'id="historico"'));
+// Sem "order": no celular a ordem do documento é a ordem de leitura, e quem
+// usa leitor de tela precisa ouvir a mesma sequência que quem enxerga.
+check('a ordem do documento é peça, decisão, texto',
+    strpos($telaNova->body, 'review-piece') < strpos($telaNova->body, 'review-decision')
+    && strpos($telaNova->body, 'review-decision') < strpos($telaNova->body, 'review-copy'));
+check('a decisão não é reordenada por CSS', !str_contains((string) file_get_contents(__DIR__ . '/../public/assets/approvals.css'), 'order: -1'));
+check('o desktop recoloca o texto no meio por área de grade',
+    str_contains((string) file_get_contents(__DIR__ . '/../public/assets/approvals.css'),
+        "grid-template-areas: 'piece decision copy'"));
+
+// --- a decisão fica antes do texto de apoio no HTML -------------------
+// No celular a ordem do documento é a ordem de leitura: quem abre a tela
+// precisa topar com os botões antes do histórico, não depois.
+$posDecisao = strpos($telaNova->body, 'review-decision');
+$posHistorico = strpos($telaNova->body, 'id="historico"');
+check('decisão aparece antes do histórico', $posDecisao !== false && $posHistorico !== false && $posDecisao < $posHistorico);
+
+// --- "pedir alterações" só pede texto quando é pedido -----------------
+check('o campo de ajuste começa escondido', str_contains($telaNova->body, 'id="ajustes" hidden'));
+check('o botão de ajuste diz que abre o campo', str_contains($telaNova->body, 'aria-controls="ajustes"')
+    && str_contains($telaNova->body, 'aria-expanded="false"'));
+check('o botão aprovar manda a decisão no próprio envio',
+    (bool) preg_match('#<button[^>]*name="status" value="approved"[^>]*>#', $telaNova->body)
+    || (bool) preg_match('#<button[^>]*value="approved"[^>]*name="status"[^>]*>#', $telaNova->body));
+$jsBase = (string) file_get_contents(__DIR__ . '/../public/assets/app.js');
+check('o JS abre o campo e foca nele', str_contains($jsBase, "revelar(document.getElementById('pedirAjustes')")
+    && str_contains($jsBase, "'corpoAjustes'"));
+check('copiar legenda cai para seleção quando a área de transferência falha',
+    str_contains($jsBase, 'navigator.clipboard.writeText') && str_contains($jsBase, 'createRange'));
+
+// --- dado inventado não entra ---------------------------------------
+// "Resumo da campanha", peças da campanha e status de publicação não
+// existem no banco: a tela não pode prometer o que não sabe.
+foreach (['Resumo da campanha', 'Campanha', 'Publicado', 'posts publicados'] as $proibido) {
+    check('o cartão não inventa "' . $proibido . '"', !str_contains($telaNova->body, $proibido));
+}
+check('a contagem é a real: quantos esperam o cliente',
+    str_contains($telaNova->body, 'Aguardando você'));
+$totalPortal = (int) $app->db->scalar(
+    "SELECT COUNT(*) FROM approvals WHERE client_id = ? AND company_id = ?",
+    [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]
+);
+$pendentesPortal = (int) $app->db->scalar(
+    "SELECT COUNT(*) FROM approvals WHERE client_id = ? AND company_id = ? AND status = 'pending'",
+    [(int) $contaPortal['client_id'], (int) $contaPortal['company_id']]
+);
+check('a tela mostra o total certo de conteúdos (' . $totalPortal . ')',
+    str_contains($telaNova->body, $pendentesPortal . ' de ' . $totalPortal));
+
+// --- histórico mostra o envio uma vez só -----------------------------
+$eventosEnvio = substr_count((string) preg_replace('#<ul class="timeline">.*?</ul>#s', '', $telaNova->body), 'id="historico"');
+check('a página tem uma âncora de histórico só', $eventosEnvio === 0 || $eventosEnvio === 1);
+$trilha = '';
+if (preg_match('#<section class="panel review-progress".*?</section>#s', $telaNova->body, $achadoTrilha)) {
+    $trilha = (string) $achadoTrilha[0];
+}
+check('a trilha do andamento não repete o mesmo marco', $trilha !== ''
+    && substr_count($trilha, 'Peça enviada') === 1 && !str_contains($trilha, 'Enviada para revisão'));
+
+// --- a mesma revisão, agora respondida, não oferece decidir ----------
+$app->session->put('portal_user_id', (int) $contaPortal['id']);
+$pendenteOutraVez = $app->handle(requisicao('GET', '/portal/approvals/' . $aprovId));
+check('revisão pendente mostra os dois botões grandes',
+    str_contains($pendenteOutraVez->body, 'review-choice is-approve')
+    && str_contains($pendenteOutraVez->body, 'review-choice is-changes'));
+check('revisão pendente convida a decidir', str_contains($pendenteOutraVez->body, 'O que achou deste criativo?'));
+
+// --- CSS: celular lê maior que o desktop ------------------------------
+$cssPortal = (string) file_get_contents(__DIR__ . '/../public/assets/approvals.css');
+$blocoCelular = '';
+preg_match_all('#@media \(max-width: 760px\) \{(.*?)\n\}#s', $cssPortal, $achadosCelular);
+foreach ($achadosCelular[1] as $achadoCelular) {
+    if (str_contains($achadoCelular, '.review-choice')) {
+        $blocoCelular = (string) $achadoCelular;
+    }
+}
+check('existe bloco de celular para a tela de decisão', $blocoCelular !== ''
+    && str_contains($blocoCelular, '.review-choice b'));
+
+/** Remove os blocos @media: sobra o que vale no desktop. */
+$semMedia = static function (string $css): string {
+    $saida = '';
+    $total = strlen($css);
+    $i = 0;
+    while ($i < $total) {
+        if (preg_match('/\G@media[^{]*\{/', $css, $abre, 0, $i)) {
+            $profundidade = 0;
+            $i += strlen($abre[0]);
+            while ($i < $total) {
+                if ($css[$i] === '{') {
+                    $profundidade++;
+                } elseif ($css[$i] === '}') {
+                    if ($profundidade === 0) {
+                        $i++;
+                        break;
+                    }
+                    $profundidade--;
+                }
+                $i++;
+            }
+            continue;
+        }
+        $saida .= $css[$i];
+        $i++;
+    }
+
+    return $saida;
+};
+
+/** Maior font-size declarado para um seletor, dentro de um bloco CSS. */
+$tamanhoEm = static function (string $cssBloco, string $seletor): float {
+    $tamanho = 0.0;
+    preg_match_all('/([^{}]+)\{([^{}]*)\}/', $cssBloco, $regras, PREG_SET_ORDER);
+    foreach ($regras as $regra) {
+        if (!str_contains($regra[1], $seletor)) {
+            continue;
+        }
+        if (preg_match('/font-size:\s*([0-9.]+)px/', $regra[2], $valor)) {
+            $tamanho = max($tamanho, (float) $valor[1]);
+        }
+    }
+
+    return $tamanho;
+};
+$pares = [
+    ['.review-copy p', 'corpo do conteúdo'],
+    ['.review-caption-body', 'legenda'],
+    ['.review-decision-hint', 'texto de apoio da decisão'],
+    ['.review-top-hint', 'instrução do topo'],
+];
+foreach ($pares as [$seletorPar, $rotuloPar]) {
+    $desktop = $tamanhoEm($semMedia($cssPortal), $seletorPar);
+    $celular = $tamanhoEm($blocoCelular, $seletorPar);
+    check('celular lê maior que o desktop: ' . $rotuloPar . ' (' . $desktop . '→' . $celular . 'px)',
+        $desktop >= 11 && $celular > $desktop);
+}
+check('no celular o botão de decisão tem texto de 18px', $tamanhoEm($blocoCelular, '.review-choice b') >= 18);
+check('no celular os botões de decisão empilham', str_contains($blocoCelular, '.review-choices { grid-template-columns: 1fr;'));
+check('no celular o envio do pedido tem 48px de altura', str_contains($blocoCelular, '.review-submit { height: 48px;'));
+check('no celular o campo de texto usa 16px (sem zoom do iOS)', str_contains($blocoCelular, 'textarea { font-size: 16px;'));
+check('as três colunas viram uma no celular', str_contains($cssPortal, '.review-card { grid-template-columns: 1fr;'));
+
+// --- modo escuro ------------------------------------------------------
+check('todo bloco novo tem par no modo escuro', substr_count($cssPortal, 'html[data-theme="escuro"] .review-') >= 30);
+
+// --- nada abaixo de 11px na tela nova ---------------------------------
+preg_match_all('/\.review[^{}]*\{([^{}]*)\}/', $cssPortal, $regrasReview, PREG_SET_ORDER);
+$pequenos = [];
+foreach ($regrasReview as $regraReview) {
+    if (preg_match('/font-size:\s*([0-9.]+)px/', $regraReview[1], $valorReview) && (float) $valorReview[1] < 11) {
+        $pequenos[] = $valorReview[1];
+    }
+}
+check('nenhum texto da tela de decisão abaixo de 11px', $pequenos === [], implode(', ', $pequenos));
+
 $arquivosPhp[] = __DIR__ . '/../app/autoload.php';
 $comErro = [];
 foreach ($arquivosPhp as $arquivo) {

@@ -200,6 +200,28 @@ final class ApprovalRepository
     }
 
     /**
+     * Data prevista de publicação de uma arte, quando dá para saber.
+     *
+     * A arte não guarda data: quem tem data é a pauta do planejamento. A
+     * ligação entre as duas é opcional e pode ter mais de uma pauta apontando
+     * para a mesma arte — nesse caso não há resposta certa, então devolve
+     * null e a tela simplesmente não mostra data.
+     */
+    public function dataDaArte(int $creativeId, int $companyId): ?string
+    {
+        $datas = $this->db->all(
+            "SELECT DISTINCT publication_date FROM posts
+             WHERE company_id = ? AND creative_id = ? AND publication_date <> ''",
+            [$companyId, $creativeId]
+        );
+        if (count($datas) !== 1) {
+            return null;
+        }
+
+        return (string) $datas[0]['publication_date'];
+    }
+
+    /**
      * Revisão ainda em aberto para uma arte.
      *
      * Usada pelo editor do estúdio para não oferecer "Enviar para aprovação"
