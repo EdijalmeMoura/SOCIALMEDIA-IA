@@ -63,6 +63,8 @@ final class MetaController
             'midia_erro' => $erroMidia,
             'conexoes' => $this->repo->conexoes($empresa),
             'evidencias' => $this->repo->evidencias($empresa),
+            'clientes' => $this->repo->clientes($empresa),
+            'retratos' => $this->repo->retratos($empresa),
             'sessao_segura' => $this->sessaoSegura(),
             'escopos' => MetaSettings::ESCOPOS,
             'aviso' => $this->avisoDeQuery($req),
@@ -178,14 +180,32 @@ final class MetaController
         try {
             $settings = MetaSettings::fromConfig($this->config);
             $token = (new TokenCipher($settings->chaveTokens))->decifrar((string) $conexao['page_access_token_encrypted']);
-            $lido = (new Graph($settings, $this->config->metaGraphEndpoint))
-                ->checkPage((string) $conexao['page_id'], $token);
+            $grafo = new Graph($settings, $this->config->metaGraphEndpoint);
+            $lido = $grafo->checkPage((string) $conexao['page_id'], $token);
+            // O mesmo teste aproveita para fotografar a conta: nome, foto e
+            // seguidores. É o que permite falar de crescimento depois — sem
+            // esta leitura, "cresceu" não teria de onde sair.
+            $retrato = null;
+            try {
+                $retrato = $grafo->profile(
+                    (string) $conexao['page_id'],
+                    $token,
+                    !empty($conexao['instagram_user_id']) ? (string) $conexao['instagram_user_id'] : null
+                );
+                $this->repo->registrarRetrato((int) $conexao['id'], $empresa, $retrato);
+            } catch (MetaError) {
+                // Perfil sem permissão de leitura não invalida a conexão: o
+                // token abre a Página, que é o que este teste promete provar.
+                $retrato = null;
+            }
             $this->repo->registrarTeste(
                 (int) $conexao['id'],
                 $empresa,
                 (int) $usuario['id'],
                 true,
-                'Leitura Graph confirmada para ' . ($lido['page_name'] !== '' ? $lido['page_name'] : $conexao['page_name']) . '. Isso não testa permissões de publicação.'
+                'Leitura Graph confirmada para ' . ($lido['page_name'] !== '' ? $lido['page_name'] : $conexao['page_name'])
+                . ($retrato !== null && $retrato['followers'] !== null ? ' · ' . $retrato['followers'] . ' seguidores lidos' : '')
+                . '. Isso não testa permissões de publicação.'
             );
             $status = 'ok';
         } catch (MetaError $erro) {
@@ -194,6 +214,42 @@ final class MetaController
         }
 
         return Response::redirect($this->config->url('/meta?connection_check=' . $status));
+    }
+
+    /**
+     * Diz de qual cliente é esta Página.
+     *
+     * O OAuth traz todas as Páginas que o usuário administra; quem sabe qual
+     * delas é do cliente é a agência. Sem esse vínculo o relatório não tem
+     * como mostrar "a conta do cliente X".
+     */
+    public function link(Request $req, array $params): Response
+    {
+        $usuario = $this->precisaGestao();
+        if ($usuario instanceof Response) {
+            return $usuario;
+        }
+        if (!$this->session->csrfValid($req->input('csrf_token'))) {
+            return $this->voltarErro('Sessão expirada. Recarregue a página e tente novamente.');
+        }
+        $empresa = (int) $usuario['company_id'];
+        $conexao = $this->repo->conexao((int) ($params['id'] ?? 0), $empresa);
+        if ($conexao === null) {
+            return $this->render('meta/not_found', $req, [], 404);
+        }
+        $pedido = trim((string) ($req->input('client_id') ?? ''));
+        $clientId = $pedido === '' ? null : (int) $pedido;
+        if (!$this->repo->vincularCliente((int) $conexao['id'], $empresa, $clientId)) {
+            return Response::redirect($this->config->url('/meta?erro=' . rawurlencode('Escolha um cliente desta agência.')));
+        }
+        $this->repo->auditoria(
+            $empresa,
+            (int) $usuario['id'],
+            $clientId === null ? 'meta.unlinked' : 'meta.linked',
+            (string) $conexao['page_name'] . ($clientId === null ? '' : ' -> cliente #' . $clientId)
+        );
+
+        return Response::redirect($this->config->url('/meta?linked=1#paginas'));
     }
 
     /** Handshake TLS com o Graph — só diagnóstico de saída do servidor. */
@@ -345,6 +401,7 @@ final class MetaController
         return match (true) {
             $req->input('connected') !== null => 'Autorização concluída: ' . (int) $req->input('connected') . ' Página(s) sincronizada(s).',
             $req->input('disconnected') !== null => 'Página desconectada. O token criptografado foi removido.',
+            $req->input('linked') !== null => 'Vínculo atualizado: a Página agora aparece nas telas e no relatório do cliente escolhido.',
             $req->input('connection_check') === 'ok' => 'O Graph confirmou leitura da Página; isso não testa permissões de publicação.',
             $req->input('connection_check') === 'failed' => 'A conexão não foi confirmada. Confira os detalhes e as permissões no App Meta.',
             $req->input('graph_check') === 'ok' => 'Handshake TLS com o Graph da Meta confirmado; isso não valida OAuth nem permissões.',

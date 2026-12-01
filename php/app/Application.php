@@ -394,6 +394,7 @@ final class Application
         $this->router->get('/integrations/meta/callback', $meta->callback(...));
         $this->router->post('/meta/{id}/test', $meta->test(...));
         $this->router->post('/meta/{id}/disconnect', $meta->disconnect(...));
+        $this->router->post('/meta/{id}/cliente', $meta->link(...));
         $this->router->post('/meta/graph-check', $meta->graphCheck(...));
         $this->router->get('/meta/media/{arquivo}', $meta->media(...));
 

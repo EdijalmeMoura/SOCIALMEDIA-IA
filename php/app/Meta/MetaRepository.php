@@ -50,8 +50,11 @@ final class MetaRepository
                         AND p.permission = 'instagram_basic') AS instagram_basic_permission,
                     (SELECT p.status FROM meta_connection_permissions p
                       WHERE p.connection_id = pc.id AND p.company_id = pc.company_id
-                        AND p.permission = 'instagram_content_publish') AS instagram_publish_permission
+                        AND p.permission = 'instagram_content_publish') AS instagram_publish_permission,
+                    c.company_name AS client_company_name,
+                    c.trade_name AS client_trade_name
              FROM meta_page_connections pc
+             LEFT JOIN clients c ON c.id = pc.client_id AND c.company_id = pc.company_id
              WHERE pc.company_id = ?
              ORDER BY pc.page_name COLLATE NOCASE",
             [$companyId]
@@ -160,6 +163,112 @@ final class MetaRepository
         // O token criptografado some junto com a linha; tentativas antigas
         // ficam no histórico (connection_id vira NULL).
         $this->db->run('DELETE FROM meta_page_connections WHERE id = ? AND company_id = ?', [$connectionId, $companyId]);
+    }
+
+    /**
+     * Vincula (ou desvincula) a Página a um cliente da agência.
+     *
+     * O cliente tem que ser desta agência: sem essa checagem, um id de outra
+     * empresa vinculava a conta errada. Passar null desvincula.
+     */
+    public function vincularCliente(int $connectionId, int $companyId, ?int $clientId): bool
+    {
+        if ($clientId !== null) {
+            $existe = $this->db->scalar(
+                'SELECT COUNT(*) FROM clients WHERE id = ? AND company_id = ?',
+                [$clientId, $companyId]
+            );
+            if ((int) ($existe ?? 0) === 0) {
+                return false;
+            }
+        }
+        $this->db->run(
+            "UPDATE meta_page_connections SET client_id = ?, updated_at = datetime('now') WHERE id = ? AND company_id = ?",
+            [$clientId, $connectionId, $companyId]
+        );
+
+        return true;
+    }
+
+    /**
+     * Grava o retrato da conta lido do Graph.
+     *
+     * followers/fans/instagram_followers podem ser null: a Meta não devolve
+     * esses campos em todo cenário de permissão, e null é "não informado" —
+     * nunca zero. A foto e o nome também ficam no cache da conexão.
+     *
+     * @param array{page_name:string,picture_url:?string,followers:?int,fans:?int,instagram_username:?string,instagram_followers:?int} $perfil
+     */
+    public function registrarRetrato(int $connectionId, int $companyId, array $perfil): void
+    {
+        $this->db->run(
+            'INSERT INTO meta_page_snapshots (company_id, connection_id, followers, fans, instagram_followers)
+             VALUES (?, ?, ?, ?, ?)',
+            [
+                $companyId,
+                $connectionId,
+                $perfil['followers'] ?? null,
+                $perfil['fans'] ?? null,
+                $perfil['instagram_followers'] ?? null,
+            ]
+        );
+        $this->db->run(
+            "UPDATE meta_page_connections
+                SET picture_url = COALESCE(?, picture_url),
+                    instagram_username = COALESCE(?, instagram_username),
+                    updated_at = datetime('now')
+              WHERE id = ? AND company_id = ?",
+            [$perfil['picture_url'] ?? null, $perfil['instagram_username'] ?? null, $connectionId, $companyId]
+        );
+    }
+
+    /**
+     * Retrato mais recente e o anterior, por conexão.
+     *
+     * O "anterior" é a última leitura com valor diferente da mais recente;
+     * duas leituras seguidas iguais não são crescimento zero, são a mesma
+     * informação lida duas vezes.
+     *
+     * @return array<int,array{atual:array<string,mixed>|null,anterior:array<string,mixed>|null,leituras:int}>
+     */
+    public function retratos(int $companyId): array
+    {
+        $linhas = $this->db->all(
+            'SELECT connection_id, captured_at, followers, fans, instagram_followers
+               FROM meta_page_snapshots WHERE company_id = ?
+              ORDER BY connection_id, id DESC',
+            [$companyId]
+        );
+        $porConexao = [];
+        foreach ($linhas as $linha) {
+            $porConexao[(int) $linha['connection_id']][] = $linha;
+        }
+        $saida = [];
+        foreach ($porConexao as $connectionId => $historico) {
+            $atual = $historico[0];
+            $anterior = null;
+            foreach (array_slice($historico, 1) as $candidato) {
+                $mudou = $candidato['followers'] !== $atual['followers']
+                    || $candidato['fans'] !== $atual['fans']
+                    || $candidato['instagram_followers'] !== $atual['instagram_followers'];
+                if ($mudou) {
+                    $anterior = $candidato;
+                    break;
+                }
+            }
+            $saida[$connectionId] = ['atual' => $atual, 'anterior' => $anterior, 'leituras' => count($historico)];
+        }
+
+        return $saida;
+    }
+
+    /** Clientes da agência, para o seletor de vínculo. */
+    public function clientes(int $companyId): array
+    {
+        return $this->db->all(
+            'SELECT id, company_name, trade_name FROM clients WHERE company_id = ? ORDER BY company_name COLLATE NOCASE',
+            [$companyId]
+        );
     }
 
     public function registrarTeste(int $connectionId, int $companyId, int $userId, bool $ok, string $detalhes): void

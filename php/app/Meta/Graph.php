@@ -168,6 +168,64 @@ final class Graph
     }
 
     /**
+     * Retrato da conta: o que o Graph devolve sobre a Página e o Instagram.
+     *
+     * Cada número vem com `null` quando a Meta não responde o campo — e
+     * `null` é informação: a tela mostra "não informado" em vez de zero.
+     * Isto é leitura de perfil, não métrica de publicação.
+     *
+     * @return array{page_name:string,picture_url:?string,followers:?int,fans:?int,instagram_username:?string,instagram_followers:?int}
+     */
+    public function profile(string $pageId, string $tokenPagina, ?string $instagramUserId = null): array
+    {
+        $resposta = $this->request(
+            'GET',
+            rawurlencode($pageId),
+            ['fields' => 'id,name,followers_count,fan_count,picture{url}'],
+            $tokenPagina,
+            true
+        );
+        if ((string) ($resposta['id'] ?? '') !== $pageId) {
+            throw new MetaError('O Graph API respondeu com uma Página diferente da que está salva nesta conexão.');
+        }
+
+        $foto = '';
+        if (is_array($resposta['picture'] ?? null)) {
+            $dadosFoto = is_array($resposta['picture']['data'] ?? null) ? $resposta['picture']['data'] : [];
+            $foto = trim((string) ($dadosFoto['url'] ?? ''));
+        }
+
+        $instagramSeguidores = null;
+        $instagramUsuario = null;
+        if ($instagramUserId !== null && $instagramUserId !== '') {
+            try {
+                $perfil = $this->request(
+                    'GET',
+                    rawurlencode($instagramUserId),
+                    ['fields' => 'username,followers_count'],
+                    $tokenPagina,
+                    true
+                );
+                $instagramUsuario = trim((string) ($perfil['username'] ?? '')) ?: null;
+                $instagramSeguidores = isset($perfil['followers_count']) ? (int) $perfil['followers_count'] : null;
+            } catch (MetaError) {
+                // Instagram sem permissão de leitura não derruba a leitura da
+                // Página: o retrato fica com o que a Meta deixou ver.
+                $instagramSeguidores = null;
+            }
+        }
+
+        return [
+            'page_name' => mb_substr((string) ($resposta['name'] ?? ''), 0, 200),
+            'picture_url' => $foto !== '' ? mb_substr($foto, 0, 500) : null,
+            'followers' => isset($resposta['followers_count']) ? (int) $resposta['followers_count'] : null,
+            'fans' => isset($resposta['fan_count']) ? (int) $resposta['fan_count'] : null,
+            'instagram_username' => $instagramUsuario,
+            'instagram_followers' => $instagramSeguidores,
+        ];
+    }
+
+    /**
      * Instagram: cria o contêiner, espera o processamento e publica.
      *
      * O passo do contêiner é o ponto delicado: depois de `media_publish` não
